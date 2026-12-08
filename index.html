@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>打小人 · Beat the Villain</title>
+  <meta name="description" content="打小人：选图、请神、拖鞋拍打二十下、掷筊。纯前端离线 PWA，图片不上传。">
+  <meta name="theme-color" content="#150e17">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="打小人">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+</head>
+<body>
+  <canvas id="stage3d" aria-hidden="true" hidden></canvas>
+  <canvas id="stage" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <button class="icon-btn" id="btn-back" type="button" data-i18n-aria="common.back" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <ol class="steps" id="steps" hidden>
+      <li></li><li></li><li></li><li></li><li></li>
+    </ol>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btn-lang" type="button" data-i18n-aria="common.lang" aria-label="Language">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-sound" type="button" data-i18n-aria="common.sound" aria-label="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="mute" d="M17 9.5l5 5M22 9.5l-5 5"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-fs" type="button" data-i18n-aria="common.fullscreen" aria-label="Fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <p class="guide" id="guide" role="status" aria-live="polite"></p>
+
+  <!-- 0. Home -->
+  <section class="screen screen--home" id="screen-home" data-screen="home">
+    <div class="home-head">
+      <h1 class="title" data-i18n="app.title"></h1>
+      <p class="subtitle" data-i18n="app.subtitle"></p>
+    </div>
+    <div class="home-foot">
+      <p class="quota" id="quota"></p>
+      <button class="btn btn--primary" id="btn-start" type="button" data-i18n="intro.walk"></button>
+      <button class="btn btn--link" id="btn-skip-intro" type="button" data-i18n="intro.skip"></button>
+      <div class="row">
+        <button class="btn btn--ghost btn--small" id="btn-pi-login" type="button">Pi Login</button>
+        <button class="btn btn--ghost btn--small" id="btn-pi-pay" type="button" data-i18n="home.piPay"></button>
+      </div>
+      <button class="btn btn--link" id="btn-dev-reset" type="button" data-i18n="dev.reset" hidden></button>
+      <p class="fineprint" data-i18n="home.privacy"></p>
+      <p class="fineprint" data-i18n="app.disclaimer"></p>
+    </div>
+  </section>
+
+  <!-- 0b. Walk to the stall (canvas scene) -->
+  <section class="screen screen--scene" id="screen-walk" data-screen="walk">
+    <p class="walk-hint" id="walk-hint" data-i18n="intro.hint"></p>
+    <button class="btn btn--primary" id="btn-sit" type="button" data-i18n="intro.sit" hidden></button>
+    <button class="btn btn--link" id="btn-walk-skip" type="button" data-i18n="intro.skip"></button>
+  </section>
+
+  <!-- 1. Photo -->
+  <section class="screen screen--center" id="screen-photo" data-screen="photo">
+    <div class="photo-frame" id="photo-frame">
+      <canvas id="photo-preview" width="720" height="720"></canvas>
+      <div class="photo-empty" id="photo-empty" data-i18n="photo.empty"></div>
+    </div>
+    <p class="hint" data-i18n="photo.hint"></p>
+    <input type="range" id="photo-zoom" min="1" max="3" step="0.01" value="1" aria-label="zoom" hidden>
+    <div class="row">
+      <button class="btn btn--ghost" id="btn-pick" type="button" data-i18n="photo.pick"></button>
+      <button class="btn btn--ghost" id="btn-camera" type="button" data-i18n="photo.camera"></button>
+    </div>
+    <button class="btn btn--link" id="btn-default" type="button" data-i18n="photo.default"></button>
+    <button class="btn btn--primary" id="btn-photo-next" type="button" data-i18n="common.next" disabled></button>
+    <p class="fineprint" data-i18n="photo.privacy"></p>
+    <input type="file" id="file-pick" accept="image/*" hidden>
+    <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
+  </section>
+
+  <!-- 2. Name -->
+  <section class="screen screen--center" id="screen-name" data-screen="name">
+    <input class="input" id="name-input" type="text" maxlength="16" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" data-i18n-placeholder="name.placeholder">
+    <p class="hint" data-i18n="name.hint"></p>
+    <button class="btn btn--link" id="btn-name-clear" type="button" data-i18n="name.clear"></button>
+    <div class="row">
+      <button class="btn btn--ghost" id="btn-name-back" type="button" data-i18n="common.back"></button>
+      <button class="btn btn--primary" id="btn-name-next" type="button" data-i18n="common.next"></button>
+    </div>
+  </section>
+
+  <!-- 3. Invite the deity -->
+  <section class="screen screen--scene" id="screen-invite" data-screen="invite">
+    <button class="btn btn--primary" id="btn-invite-start" type="button" data-i18n="invite.start" hidden></button>
+  </section>
+
+  <!-- 4. Slap -->
+  <section class="screen screen--scene" id="screen-slap" data-screen="slap">
+    <div class="hitbar">
+      <div class="hitbar-count" id="hit-count">0 / 20</div>
+      <div class="hitbar-track">
+        <div class="hitbar-fill" id="hit-fill"></div>
+        <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
+      </div>
+    </div>
+    <button class="btn btn--primary" id="btn-to-blocks" type="button" data-i18n="slap.next" hidden></button>
+  </section>
+
+  <!-- 5. Divination blocks -->
+  <section class="screen screen--scene" id="screen-blocks" data-screen="blocks">
+    <button class="btn btn--primary" id="btn-throw" type="button" data-i18n="blocks.throw"></button>
+  </section>
+
+  <!-- 6. Result -->
+  <section class="screen screen--result" id="screen-result" data-screen="result">
+    <div class="result-card">
+      <div class="seal" data-i18n="result.seal"></div>
+      <h2 class="result-title" data-i18n="result.title"></h2>
+      <p class="result-sub" data-i18n="result.sub"></p>
+      <p class="result-stats" id="result-stats"></p>
+    </div>
+    <div class="result-actions">
+      <button class="btn btn--primary" id="btn-again" type="button" data-i18n="common.again"></button>
+      <button class="btn btn--ghost" id="btn-result-pay" type="button" data-i18n="home.piPay"></button>
+      <button class="btn btn--link" id="btn-result-home" type="button" data-i18n="common.home"></button>
+    </div>
+  </section>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h3 id="modal-title"></h3>
+      <div id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript><p style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center">This ritual needs JavaScript. / 需要启用 JavaScript。</p></noscript>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
