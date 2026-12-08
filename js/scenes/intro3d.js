@@ -1,11 +1,12 @@
 /**
  * 3D voxel opening under the flyover to the villain-beating stall.
  *
- * Title screen keeps the original half-side third-person view. After you start walking,
- * the camera eases into first-person by the time you reach the stall.
+ * Title screen: third-person. Starting the walk (home button or tap) begins easing toward first-person;
+ * the view toggle can switch first/third any time while walking. Drag always turns the camera.
  *
- * Controls: tap = steps toward the stall (then along your look direction as the blend completes),
- * drag = look around, button = walk to the stall automatically.
+ * Controls: tap = step along view, hold = walk continuously, drag = look (cancels auto path),
+ * walk button = auto route to the stall, view toggle = first/third person.
+ * Ground chevrons + stall beacon mark the route while free-roaming.
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { buildWorld, STREET } from './voxel-world.js';
@@ -17,14 +18,13 @@ import { clamp, lerp, easeInOutCubic, buzz } from '../util.js';
 const WALK_SPEED = 4.4;
 const AUTO_SPEED = 7.6;
 const TAP_STEP = 3.6;
+const HOLD_WALK_MS = 160;
 const CAM_DIST = 7.8;
 const EYE_STAND = 1.72;
 const EYE_SIT = 1.38;
 const LOOK_REACH = 10;
 const SKY = 0x33284a;
 const SIDE = -0.4;                // default title view: half-side down the street
-const FACE_STALL = Math.PI / 2; // +Z toward the stall counters and altar
-const WALK_SPAN = STREET.stallX - STREET.startX;
 
 function turnToward(a, b, maxStep) {
   let d = (b - a) % (Math.PI * 2);
@@ -42,6 +42,7 @@ export function createIntroScene(app) {
   let camera = null;
   let world = null;
   let actors = null;
+  let pathGuide = null;
   let available = true;
   let active = false;
   let mode = 'idle';            // idle | walking | arrived | sitting
@@ -62,7 +63,10 @@ export function createIntroScene(app) {
   let dprCap = 2;
   let slowFor = 0;
   let lastNow = 0;
-  const ptr = { down: false, id: -1, x: 0, y: 0, x0: 0, y0: 0, drag: false };
+  /** 0 = third person, 1 = first person; eased toward fpBlendGoal (not tied to walk distance). */
+  let fpBlend = 0;
+  let fpBlendGoal = 0;
+  const ptr = { down: false, id: -1, x: 0, y: 0, x0: 0, y0: 0, drag: false, downAt: 0, holdWalk: false };
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const wantPos = new THREE.Vector3();
@@ -73,12 +77,139 @@ export function createIntroScene(app) {
   const fpLook = new THREE.Vector3();
   const altarLook = new THREE.Vector3();
 
-  /** 0 on the title screen; eases to 1 while walking; 1 at the stall and when sitting. */
   function firstPersonBlend() {
-    if (mode === 'idle') return 0;
-    if (mode === 'arrived' || mode === 'sitting') return 1;
-    const along = clamp((pos.x - STREET.startX) / WALK_SPAN, 0, 1);
-    return easeInOutCubic(clamp((along - 0.06) / 0.78, 0, 1));
+    if (mode === 'sitting') return fpBlend;
+    if (mode === 'idle' && fpBlend <= 0) return 0;
+    return fpBlend;
+  }
+
+  function nearStall() {
+    return Math.hypot(pos.x - STREET.stallX, pos.z - STREET.arriveZ) < 2.6;
+  }
+
+  function cancelAutoPath() {
+    auto = false;
+    target = null;
+  }
+
+  function stepAlongYaw(dist) {
+    const fx = Math.cos(yaw);
+    const fz = Math.sin(yaw);
+    target = {
+      x: clamp(pos.x + fx * dist, STREET.minX, STREET.maxX),
+      z: clamp(pos.z + fz * dist, STREET.minZ, STREET.maxZ)
+    };
+    cancelAutoPath();
+  }
+
+  function syncViewToggleButton() {
+    const btn = document.getElementById('btn-view-toggle');
+    const label = document.getElementById('btn-view-toggle-label');
+    if (!btn || btn.hidden || !label) return;
+    const next = fpBlendGoal < 0.5 ? 'intro.toFirst' : 'intro.toThird';
+    label.textContent = t(next);
+    btn.setAttribute('aria-label', t('intro.viewToggle') + '：' + t(next));
+  }
+
+  function setViewToggleVisible(on) {
+    app.ui.show('btn-view-toggle', on);
+    if (on) syncViewToggleButton();
+  }
+
+  function makeChevronShape() {
+    const s = new THREE.Shape();
+    s.moveTo(0.55, 0);
+    s.lineTo(-0.35, 0.42);
+    s.lineTo(-0.12, 0.42);
+    s.lineTo(0.18, 0);
+    s.lineTo(-0.12, -0.42);
+    s.lineTo(-0.35, -0.42);
+    s.closePath();
+    return s;
+  }
+
+  function buildPathGuide() {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xe7b85a,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false
+    });
+    const geo = new THREE.ShapeGeometry(makeChevronShape());
+    geo.rotateX(-Math.PI / 2);
+
+    const fromX = STREET.startX - 1.2;
+    const toX = STREET.stallX;
+    const span = toX - fromX;
+    const count = 18;
+    const markers = [];
+    for (let i = 0; i < count; i++) {
+      const u = (i + 0.5) / count;
+      const x = fromX + span * u;
+      const z = lerp(STREET.laneZ, STREET.arriveZ, clamp((x - STREET.startX) / (STREET.stallX - STREET.startX), 0, 1));
+      const mesh = new THREE.Mesh(geo, mat.clone());
+      mesh.position.set(x, 0.06, z);
+      // ShapeGeometry lies on XZ after rotateX; tip already faces +X toward the stall.
+      mesh.renderOrder = 2;
+      group.add(mesh);
+      markers.push({ mesh: mesh, x: x, z: z });
+    }
+
+    const beacon = new THREE.Group();
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.22, 3.2, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xd6382f, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide })
+    );
+    beam.position.y = 1.7;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.85, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe7b85a, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    const tip = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 0.55, 4),
+      new THREE.MeshBasicMaterial({ color: 0xe7b85a, transparent: true, opacity: 0.95, depthWrite: false })
+    );
+    tip.position.y = 3.45;
+    tip.rotation.x = Math.PI;
+    beacon.add(beam, ring, tip);
+    beacon.position.set(STREET.stallX, 0, STREET.arriveZ);
+    group.add(beacon);
+
+    return { group: group, markers: markers, beacon: beacon, mat: mat };
+  }
+
+  function updatePathGuide(dt) {
+    if (!pathGuide) return;
+    const show = active && available && (mode === 'idle' || mode === 'walking') && !nearStall();
+    pathGuide.group.visible = show;
+    if (!show) return;
+
+    const pulse = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(time * 4.2));
+    const flow = (time * 2.4) % 1;
+    for (let i = 0; i < pathGuide.markers.length; i++) {
+      const m = pathGuide.markers[i];
+      const ahead = m.x - pos.x;
+      // only the stretch just ahead of the player (classic route breadcrumbs)
+      const onRoute = ahead > -0.8 && ahead < 16;
+      m.mesh.visible = onRoute;
+      if (!onRoute) continue;
+      const u = clamp(ahead / 16, 0, 1);
+      const wave = 0.45 + 0.55 * Math.abs(Math.sin((i * 0.37 - flow) * Math.PI));
+      m.mesh.material.opacity = (0.35 + 0.55 * (1 - u)) * wave;
+      m.mesh.position.y = 0.05 + 0.04 * Math.sin(time * 5 + i * 0.7);
+    }
+
+    const b = pathGuide.beacon;
+    b.visible = true;
+    b.position.y = 0.08 * Math.sin(time * 2.6);
+    b.children[0].material.opacity = 0.22 + 0.2 * pulse;
+    b.children[1].material.opacity = 0.45 + 0.35 * pulse;
+    b.children[1].scale.setScalar(1 + 0.08 * Math.sin(time * 3.1));
+    b.children[2].material.opacity = 0.75 + 0.2 * pulse;
+    b.children[2].position.y = 3.35 + 0.12 * Math.sin(time * 2.6);
   }
 
   function thirdPersonAim(px, pz, viewYaw, viewPitch, outPos, outLook) {
@@ -129,6 +260,8 @@ export function createIntroScene(app) {
     scene.add(world.group);
     actors = createActors();
     scene.add(actors.group);
+    pathGuide = buildPathGuide();
+    scene.add(pathGuide.group);
     resize(true);
   }
 
@@ -163,7 +296,8 @@ export function createIntroScene(app) {
     if (moving && mode === 'walking' && fp > 0.35) eyeY += Math.sin(phase) * 0.035 * fp;
 
     altarLook.set(a.x, a.y + 0.12, a.z);
-    const fpLookAlt = mode === 'sitting' ? altarLook : null;
+    const lockAltar = mode === 'sitting' && fp >= 0.92;
+    const fpLookAlt = lockAltar ? altarLook : null;
 
     thirdPersonAim(px, pz, yaw, pitch, tpPos, tpLook);
     firstPersonAim(px, pz, yaw, pitch, eyeY, fpPos, fpLook, fpLookAlt);
@@ -200,9 +334,12 @@ export function createIntroScene(app) {
     lastNow = 0;
     slowFor = 0;
     ptr.down = false;
+    fpBlend = 0;
+    fpBlendGoal = 0;
     app.ui.show('btn-sit', false);
     app.ui.show('btn-walk-skip', true);
     app.ui.show('walk-hint', true);
+    setViewToggleVisible(true);
     init();
     if (!available) return;
     stage3d.hidden = false;
@@ -218,6 +355,8 @@ export function createIntroScene(app) {
 
   function exit() {
     active = false;
+    setViewToggleVisible(false);
+    if (pathGuide) pathGuide.group.visible = false;
     if (stage3d) stage3d.hidden = true;
     if (stage2d) stage2d.hidden = false;
   }
@@ -231,7 +370,16 @@ export function createIntroScene(app) {
     if (mode !== 'idle') return;
     mode = 'walking';
     auto = !!isAuto;
+    fpBlendGoal = 1;
+    setViewToggleVisible(true);
     if (auto) target = { x: STREET.stallX, z: STREET.arriveZ };
+  }
+
+  function toggleViewPerson() {
+    fpBlendGoal = fpBlendGoal < 0.5 ? 1 : 0;
+    syncViewToggleButton();
+    sfx.tap();
+    buzz(8);
   }
 
   function arrive() {
@@ -242,6 +390,8 @@ export function createIntroScene(app) {
     app.ui.setGuide('intro.arrived');
     app.ui.show('walk-hint', false);
     app.ui.show('btn-sit', true);
+    fpBlendGoal = 1;
+    syncViewToggleButton();
   }
 
   function sit() {
@@ -256,12 +406,14 @@ export function createIntroScene(app) {
   }
 
   function pointerDown(x, y, id) {
-    if (!active || !available || mode === 'arrived' || mode === 'sitting' || ptr.down) return;
+    if (!active || !available || ptr.down) return;
     ptr.down = true;
     ptr.id = id;
     ptr.x = ptr.x0 = x;
     ptr.y = ptr.y0 = y;
     ptr.drag = false;
+    ptr.holdWalk = false;
+    ptr.downAt = performance.now();
   }
 
   function pointerMove(x, y, id) {
@@ -270,38 +422,36 @@ export function createIntroScene(app) {
     const dy = y - ptr.y;
     ptr.x = x;
     ptr.y = y;
-    if (!ptr.drag && Math.hypot(x - ptr.x0, y - ptr.y0) > 8) ptr.drag = true;
+    if (!ptr.drag && Math.hypot(x - ptr.x0, y - ptr.y0) > 8) {
+      ptr.drag = true;
+      cancelAutoPath();
+    }
     if (ptr.drag) {
       yaw += dx * 0.006;                 // drag right = look right
-      const fp = firstPersonBlend();
-      const pMin = lerp(-0.05, -0.32, fp);
-      const pMax = lerp(0.75, 0.48, fp);
-      pitch = clamp(pitch + dy * 0.004, pMin, pMax);
+      pitch = clamp(pitch + dy * 0.004, -0.32, 0.75);
+      return;
+    }
+    if (ptr.down && performance.now() - ptr.downAt >= HOLD_WALK_MS) ptr.holdWalk = true;
+  }
+
+  function ensureWalkMode() {
+    if (mode === 'arrived') {
+      app.ui.show('btn-sit', false);
+      app.ui.show('walk-hint', true);
+      app.ui.setGuide('intro.walkGuide');
+      mode = 'walking';
     }
   }
 
   function pointerUp(x, y, id) {
     if (!ptr.down || id !== ptr.id) return;
+    const held = ptr.holdWalk;
     ptr.down = false;
-    if (ptr.drag || mode === 'arrived' || mode === 'sitting') return;
-    if (mode === 'idle') app.go('walk');      // tapping the street starts the walk
-    if (mode !== 'walking') return;
-    auto = false;
-    const fp = firstPersonBlend();
-    const street = {
-      x: clamp(pos.x + TAP_STEP, STREET.minX, STREET.maxX),
-      z: clamp(pos.z, STREET.minZ, STREET.maxZ)
-    };
-    const fx = Math.cos(yaw);
-    const fz = Math.sin(yaw);
-    const faced = {
-      x: clamp(pos.x + fx * TAP_STEP, STREET.minX, STREET.maxX),
-      z: clamp(pos.z + fz * TAP_STEP, STREET.minZ, STREET.maxZ)
-    };
-    target = {
-      x: lerp(street.x, faced.x, fp),
-      z: lerp(street.z, faced.z, fp)
-    };
+    ptr.holdWalk = false;
+    if (ptr.drag || mode === 'sitting') return;
+    if (held) return;
+    ensureWalkMode();
+    stepAlongYaw(TAP_STEP);
   }
 
   function update(dt) {
@@ -327,7 +477,25 @@ export function createIntroScene(app) {
     let dirX = Math.cos(yaw);
     let dirZ = Math.sin(yaw);
 
-    if (mode === 'walking' && target) {
+    const canFreeMove = mode === 'idle' || mode === 'walking' || mode === 'arrived';
+    if (canFreeMove && ptr.holdWalk && ptr.down && !ptr.drag) {
+      ensureWalkMode();
+      cancelAutoPath();
+      const speed = WALK_SPEED * dt;
+      const fx = Math.cos(yaw);
+      const fz = Math.sin(yaw);
+      pos.x = clamp(pos.x + fx * speed, STREET.minX, STREET.maxX);
+      pos.z = clamp(pos.z + fz * speed, STREET.minZ, STREET.maxZ);
+      dirX = fx;
+      dirZ = fz;
+      moving = true;
+      phase += speed * 2.6;
+      const idx = Math.floor(phase / Math.PI);
+      if (idx !== stepIndex) {
+        stepIndex = idx;
+        sfx.step();
+      }
+    } else if (mode === 'walking' && target) {
       const dx = target.x - pos.x;
       const dz = target.z - pos.z;
       const d = Math.hypot(dx, dz);
@@ -343,12 +511,6 @@ export function createIntroScene(app) {
         dirX = dx;
         dirZ = dz;
         moving = true;
-        if (auto) {
-          const walkYaw = Math.atan2(dz, dx);
-          const fp = firstPersonBlend();
-          const aimYaw = lerp(walkYaw + SIDE, walkYaw, fp);
-          yaw = turnToward(yaw, aimYaw, dt * 3.5);
-        }
         phase += step * 2.6;
         const idx = Math.floor(phase / Math.PI);
         if (idx !== stepIndex) {
@@ -356,9 +518,7 @@ export function createIntroScene(app) {
           sfx.step();
         }
       }
-    } else if (mode === 'arrived') {
-      yaw = turnToward(yaw, FACE_STALL, dt * 3.2);
-      pitch = turnToward(pitch, 0.04, dt * 2.5);
+    } else if (mode === 'arrived' || mode === 'idle') {
       dirX = Math.cos(yaw);
       dirZ = Math.sin(yaw);
     } else if (mode === 'sitting') {
@@ -374,8 +534,16 @@ export function createIntroScene(app) {
       }
     }
 
+    if (mode === 'idle' && !ptr.holdWalk && !target && nearStall()) app.go('walk');
+    if (mode === 'walking' && !target && !auto && !ptr.holdWalk && nearStall()) arrive();
+
     const ax = lerp(pos.x, STREET.stallX, sitK);
     const az = lerp(pos.z, STREET.stoolZ - 0.15, sitK);
+    if (mode !== 'idle' || fpBlendGoal > 0 || fpBlend > 0) {
+      const rate = mode === 'sitting' ? 3.2 : 2.6;
+      fpBlend += (fpBlendGoal - fpBlend) * (1 - Math.exp(-dt * rate));
+    }
+
     actors.setAvatar(ax, az, dirX, dirZ, phase, moving, sitK);
     const fpVis = firstPersonBlend();
     actors.avatar.group.visible = fpVis < 0.88;
@@ -387,6 +555,7 @@ export function createIntroScene(app) {
     camLook.lerp(wantLook, k);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    updatePathGuide(dt);
     renderer.render(scene, camera);
   }
 
@@ -400,6 +569,7 @@ export function createIntroScene(app) {
     pointerMove: pointerMove,
     pointerUp: pointerUp,
     beginWalk: beginWalk,
+    toggleViewPerson: toggleViewPerson,
     sit: sit,
     /** Debug/test only: pin the render resolution instead of letting it adapt. */
     setDprCap: function (n) {
@@ -424,7 +594,9 @@ export function createIntroScene(app) {
         yaw: yaw,
         target: target ? target.x : pos.x,
         dist: pos.x - STREET.startX,
-        stallX: STREET.stallX
+        stallX: STREET.stallX,
+        fpBlend: fpBlend,
+        fpBlendGoal: fpBlendGoal
       };
     }
   };

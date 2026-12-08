@@ -284,6 +284,10 @@ function bind() {
     sfx.tap();
     go('photo');
   });
+  $('#btn-view-toggle').addEventListener('click', function () {
+    unlockAudio();
+    scenes.intro.toggleViewPerson();
+  });
   $('#btn-sit').addEventListener('click', function () { scenes.intro.sit(); });
   $('#btn-photo-next').addEventListener('click', function () {
     photo.commit();

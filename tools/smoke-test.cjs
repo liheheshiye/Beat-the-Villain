@@ -78,10 +78,9 @@ function assert(cond, msg) {
   st = await introState();
   assert(Math.abs(st.yaw + 0.4) > 0.2 && st.mode === 'idle', 'dragging turns the camera without leaving the title screen (yaw ' + st.yaw.toFixed(2) + ')');
   await page.touchscreen.tap(195, 400);
-  await page.waitForSelector('#screen-walk.active');
-  await page.waitForFunction(() => window.dxr.scenes.intro.getState().dist > 1, null, { timeout: 8000 });
+  await page.waitForTimeout(1200);
   st = await introState();
-  assert(st.mode === 'walking' && st.dist > 1, 'a tap starts the walk and moves the figure forward');
+  assert(st.mode === 'idle' && st.dist > 0.8, 'a tap steps along the view without leaving the title screen');
   assert(st.x - walkX0 > 1, 'a tap walks forward along the street (x +' + (st.x - walkX0).toFixed(2) + ')');
   await page.waitForTimeout(500);
   await shot('01b-walk');
