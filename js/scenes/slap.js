@@ -12,7 +12,7 @@ import { HITS_TO_SHATTER, STAGE_HITS, PAPER_PX } from '../config.js';
 import { store } from '../store.js';
 import { t } from '../i18n.js';
 import { sfx } from '../audio.js';
-import { rand, clamp, lerp, easeInQuad, easeOutCubic, easeOutBack, buzz } from '../util.js';
+import { rand, clamp, lerp, easeInQuad, easeOutCubic, easeOutBack, buzz, buzzSlapImpact } from '../util.js';
 import { roundRect, drawCover, drawSlipper, makeStamp, drawPaperFigure, SERIF } from '../gfx/draw.js';
 
 const N = 9;                          // mesh is N x N torn quads
@@ -263,8 +263,9 @@ export function createSlapScene(app) {
     else if (stage === 2 || stage === 3) sfx.tear();
     else if (stage === 4) sfx.shatter();
 
-    // short haptic tick on every hit where the browser supports it, longer on stage hits
-    buzz(stage === 4 ? [40, 30, 60] : stage ? 40 : 18);
+    // Extra punch on crack / tear / shatter (base slap pulse is scheduled on tap).
+    if (stage === 4) buzz([36, 22, 52, 18, 40]);
+    else if (stage > 0) buzz(52);
     shake = stage === 4 ? 1 : stage ? 0.8 : 0.45;
     flash = stage === 4 ? 0.9 : 0.45;
     wobble = 1;
@@ -333,6 +334,8 @@ export function createSlapScene(app) {
       tx: tx, ty: ty, rot: rot,
       hx: tx + L * 0.22, hy: ty - L * 0.26, hr: rot - 0.45
     };
+    // Schedule impact vibration from the tap (rAF impact alone is often blocked).
+    buzzSlapImpact(SWING_DOWN * 1000, 30);
     sfx.whoosh();
   }
 

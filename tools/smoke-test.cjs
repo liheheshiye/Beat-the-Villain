@@ -36,7 +36,11 @@ function assert(cond, msg) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('requestfailed', (r) => errors.push('requestfailed: ' + r.url()));
+  page.on('requestfailed', (r) => {
+    // The Pi SDK is loaded from minepi.com and is not part of the offline cache.
+    if (r.url().indexOf('sdk.minepi.com') !== -1) return;
+    errors.push('requestfailed: ' + r.url());
+  });
 
   // Record every haptic request so the slap feedback can be asserted.
   await page.addInitScript(() => {
@@ -78,7 +82,7 @@ function assert(cond, msg) {
   await page.waitForFunction(() => window.dxr.scenes.intro.getState().dist > 1, null, { timeout: 8000 });
   st = await introState();
   assert(st.mode === 'walking' && st.dist > 1, 'a tap starts the walk and moves the figure forward');
-  assert(st.x - walkX0 > 1, 'the walk follows the street, not the turned camera (x +' + (st.x - walkX0).toFixed(2) + ')');
+  assert(st.x - walkX0 > 1, 'a tap walks forward along the street (x +' + (st.x - walkX0).toFixed(2) + ')');
   await page.waitForTimeout(500);
   await shot('01b-walk');
   await page.tap('#btn-walk-skip');
@@ -193,8 +197,18 @@ function assert(cond, msg) {
   assert((await introState()).mode === 'idle', 'the street scene is back on the title screen');
   await page.tap('#btn-pi-login');
   await page.waitForSelector('#modal:not([hidden])');
-  assert((await page.textContent('#modal-title')).indexOf('Pi') !== -1, 'Pi Login shows the placeholder dialog');
+  const piTitle = await page.textContent('#modal-title');
+  const piBody = await page.textContent('#modal-body');
+  assert(piTitle.indexOf('Pi') !== -1, 'Pi Login opens a dialog (' + piTitle + ')');
+  assert(piBody.indexOf('Sandbox') !== -1, 'desktop login says to open Pi Browser or the sandbox');
+  assert((await page.evaluate(() => window.dxr.getPiUser())) === null, 'no Pi user is stored outside Pi Browser');
   await page.tap('#modal-actions button');
+  const quotaBeforePay = await quota();
+  await page.tap('#btn-pi-pay');
+  await page.waitForSelector('#modal:not([hidden])');
+  assert((await page.textContent('#modal-title')).indexOf('Pi') !== -1, 'payment dialog does not pretend to succeed');
+  await page.tap('#modal-actions button');
+  assert((await quota()) === quotaBeforePay, 'the payment button does not grant rounds');
   for (const [label, title, start] of [['English', 'Beat the Villain', 'Walk to the stall'], ['Español', 'Golpear al Muñeco', 'Ir al puesto'], ['繁體中文', '打小人', '走到檔口']]) {
     await page.tap('#btn-lang');
     await page.tap('#modal-actions button:has-text("' + label + '")');

@@ -1,9 +1,11 @@
 /**
- * 3D voxel opening: a third-person walk under the flyover to the villain-beating stall.
+ * 3D voxel opening under the flyover to the villain-beating stall.
  *
- * Same scene interface as the other scenes (enter / exit / update / draw / pointer* / beginWalk / sit),
- * but it renders with WebGL on its own canvas (#stage3d) and hides the 2D stage while it is active.
- * Controls: tap = a few steps forward, drag = look around, button = walk to the stall automatically.
+ * Title screen keeps the original half-side third-person view. After you start walking,
+ * the camera eases into first-person by the time you reach the stall.
+ *
+ * Controls: tap = steps toward the stall (then along your look direction as the blend completes),
+ * drag = look around, button = walk to the stall automatically.
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { buildWorld, STREET } from './voxel-world.js';
@@ -16,8 +18,13 @@ const WALK_SPEED = 4.4;
 const AUTO_SPEED = 7.6;
 const TAP_STEP = 3.6;
 const CAM_DIST = 7.8;
+const EYE_STAND = 1.72;
+const EYE_SIT = 1.38;
+const LOOK_REACH = 10;
 const SKY = 0x33284a;
-const SIDE = -0.4;            // default view: half-side, looking down the street toward the shops
+const SIDE = -0.4;                // default title view: half-side down the street
+const FACE_STALL = Math.PI / 2; // +Z toward the stall counters and altar
+const WALK_SPAN = STREET.stallX - STREET.startX;
 
 function turnToward(a, b, maxStep) {
   let d = (b - a) % (Math.PI * 2);
@@ -60,6 +67,46 @@ export function createIntroScene(app) {
   const camLook = new THREE.Vector3();
   const wantPos = new THREE.Vector3();
   const wantLook = new THREE.Vector3();
+  const tpPos = new THREE.Vector3();
+  const tpLook = new THREE.Vector3();
+  const fpPos = new THREE.Vector3();
+  const fpLook = new THREE.Vector3();
+  const altarLook = new THREE.Vector3();
+
+  /** 0 on the title screen; eases to 1 while walking; 1 at the stall and when sitting. */
+  function firstPersonBlend() {
+    if (mode === 'idle') return 0;
+    if (mode === 'arrived' || mode === 'sitting') return 1;
+    const along = clamp((pos.x - STREET.startX) / WALK_SPAN, 0, 1);
+    return easeInOutCubic(clamp((along - 0.06) / 0.78, 0, 1));
+  }
+
+  function thirdPersonAim(px, pz, viewYaw, viewPitch, outPos, outLook) {
+    const fx = Math.cos(viewYaw);
+    const fz = Math.sin(viewYaw);
+    outPos.set(px - fx * CAM_DIST, 3.4 + viewPitch * 4.5, pz - fz * CAM_DIST);
+    outLook.set(px + fx * 4, 1.7, pz + fz * 4);
+    outPos.x = clamp(outPos.x, -22, 72);
+    outPos.z = clamp(outPos.z, 0.5, 6.2);
+    outPos.y = clamp(outPos.y, 1.4, 8.2);
+  }
+
+  function firstPersonAim(px, pz, viewYaw, viewPitch, eyeY, outPos, outLook, lookAlt) {
+    outPos.set(px, eyeY, pz);
+    if (lookAlt) {
+      outLook.copy(lookAlt);
+      return;
+    }
+    const cp = Math.cos(viewPitch);
+    const sp = Math.sin(viewPitch);
+    const cy = Math.cos(viewYaw);
+    const sy = Math.sin(viewYaw);
+    outLook.set(
+      px + cy * cp * LOOK_REACH,
+      eyeY + sp * LOOK_REACH,
+      pz + sy * cp * LOOK_REACH
+    );
+  }
 
   function init() {
     if (renderer || !available) return;
@@ -102,25 +149,37 @@ export function createIntroScene(app) {
     camera.updateProjectionMatrix();
   }
 
-  function aimCamera() {
-    const fx = Math.cos(yaw);
-    const fz = Math.sin(yaw);
-    wantPos.set(pos.x - fx * CAM_DIST, 3.4 + pitch * 4.5, pos.z - fz * CAM_DIST);
-    wantLook.set(pos.x + fx * 4, 1.7, pos.z + fz * 4);
-    // keep the camera inside the street: out of the tram lane, behind the near railing, under the deck
-    wantPos.x = clamp(wantPos.x, -22, 72);
-    wantPos.z = clamp(wantPos.z, 0.5, 6.2);
-    wantPos.y = clamp(wantPos.y, 1.4, 8.2);
+  function aimCamera(moving) {
     const a = world.altar;
-    if (mode === 'arrived') {
-      // three-quarter view of the stall from the street side, low enough to see under the awning
-      wantPos.set(a.x - 3.8, 2.5, 0.6);
-      wantLook.set(a.x, 1.9, 5.2);
-    } else if (mode === 'sitting') {
-      // glide in over the shoulder to the altar in front of the stool
-      wantPos.set(lerp(a.x - 3.8, a.x - 1.9, sitK), lerp(2.5, 2.35, sitK), lerp(0.6, 2.5, sitK));
-      wantLook.set(a.x, lerp(1.9, 1.3, sitK), lerp(5.2, 5.4, sitK));
+    const fp = firstPersonBlend();
+    let px = pos.x;
+    let pz = pos.z;
+    const sitActive = mode === 'sitting' ? sitK : 0;
+    if (mode === 'sitting') {
+      px = lerp(pos.x, STREET.stallX, sitK);
+      pz = lerp(pos.z, STREET.stoolZ - 0.15, sitK);
     }
+    let eyeY = lerp(EYE_STAND, EYE_SIT, sitActive);
+    if (moving && mode === 'walking' && fp > 0.35) eyeY += Math.sin(phase) * 0.035 * fp;
+
+    altarLook.set(a.x, a.y + 0.12, a.z);
+    const fpLookAlt = mode === 'sitting' ? altarLook : null;
+
+    thirdPersonAim(px, pz, yaw, pitch, tpPos, tpLook);
+    firstPersonAim(px, pz, yaw, pitch, eyeY, fpPos, fpLook, fpLookAlt);
+
+    if (fp <= 0) {
+      wantPos.copy(tpPos);
+      wantLook.copy(tpLook);
+      return;
+    }
+    if (fp >= 1) {
+      wantPos.copy(fpPos);
+      wantLook.copy(fpLook);
+      return;
+    }
+    wantPos.lerpVectors(tpPos, fpPos, fp);
+    wantLook.lerpVectors(tpLook, fpLook, fp);
   }
 
   /* ----- scene interface ----- */
@@ -151,7 +210,8 @@ export function createIntroScene(app) {
     stage3d.style.opacity = '1';
     resize(true);
     actors.reset();
-    aimCamera();
+    actors.avatar.group.visible = true;
+    aimCamera(false);
     camPos.copy(wantPos);
     camLook.copy(wantLook);
   }
@@ -213,7 +273,10 @@ export function createIntroScene(app) {
     if (!ptr.drag && Math.hypot(x - ptr.x0, y - ptr.y0) > 8) ptr.drag = true;
     if (ptr.drag) {
       yaw += dx * 0.006;                 // drag right = look right
-      pitch = clamp(pitch + dy * 0.004, -0.05, 0.75);
+      const fp = firstPersonBlend();
+      const pMin = lerp(-0.05, -0.32, fp);
+      const pMax = lerp(0.75, 0.48, fp);
+      pitch = clamp(pitch + dy * 0.004, pMin, pMax);
     }
   }
 
@@ -224,10 +287,20 @@ export function createIntroScene(app) {
     if (mode === 'idle') app.go('walk');      // tapping the street starts the walk
     if (mode !== 'walking') return;
     auto = false;
-    // a tap is a few steps down the street toward the stall, whatever way the camera is facing
-    target = {
+    const fp = firstPersonBlend();
+    const street = {
       x: clamp(pos.x + TAP_STEP, STREET.minX, STREET.maxX),
       z: clamp(pos.z, STREET.minZ, STREET.maxZ)
+    };
+    const fx = Math.cos(yaw);
+    const fz = Math.sin(yaw);
+    const faced = {
+      x: clamp(pos.x + fx * TAP_STEP, STREET.minX, STREET.maxX),
+      z: clamp(pos.z + fz * TAP_STEP, STREET.minZ, STREET.maxZ)
+    };
+    target = {
+      x: lerp(street.x, faced.x, fp),
+      z: lerp(street.z, faced.z, fp)
     };
   }
 
@@ -270,7 +343,12 @@ export function createIntroScene(app) {
         dirX = dx;
         dirZ = dz;
         moving = true;
-        if (auto) yaw = turnToward(yaw, Math.atan2(dz, dx) + SIDE, dt * 3.5);   // keep the half-side framing while walking
+        if (auto) {
+          const walkYaw = Math.atan2(dz, dx);
+          const fp = firstPersonBlend();
+          const aimYaw = lerp(walkYaw + SIDE, walkYaw, fp);
+          yaw = turnToward(yaw, aimYaw, dt * 3.5);
+        }
         phase += step * 2.6;
         const idx = Math.floor(phase / Math.PI);
         if (idx !== stepIndex) {
@@ -279,7 +357,8 @@ export function createIntroScene(app) {
         }
       }
     } else if (mode === 'arrived') {
-      yaw = turnToward(yaw, Math.PI / 2, dt * 3);      // turn to face the altar
+      yaw = turnToward(yaw, FACE_STALL, dt * 3.2);
+      pitch = turnToward(pitch, 0.04, dt * 2.5);
       dirX = Math.cos(yaw);
       dirZ = Math.sin(yaw);
     } else if (mode === 'sitting') {
@@ -298,9 +377,11 @@ export function createIntroScene(app) {
     const ax = lerp(pos.x, STREET.stallX, sitK);
     const az = lerp(pos.z, STREET.stoolZ - 0.15, sitK);
     actors.setAvatar(ax, az, dirX, dirZ, phase, moving, sitK);
+    const fpVis = firstPersonBlend();
+    actors.avatar.group.visible = fpVis < 0.88;
     actors.update(dt, time);
 
-    aimCamera();
+    aimCamera(moving);
     const k = 1 - Math.exp(-dt * 9);
     camPos.lerp(wantPos, k);
     camLook.lerp(wantLook, k);

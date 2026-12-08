@@ -25,7 +25,7 @@ python3 -m http.server 8080
 
 | 步骤 | 做什么 | 指引 |
 | --- | --- | --- |
-| 0 开场（3D） | 鹅颈桥底的体素街景：第三人称视角，默认半侧面（街道向右上方延伸，店铺在左、档口在右），可 360° 转动 | 点「走到摊位」自动走过去；也可以点按画面一步步前进、拖动转动视角；到档口后点「坐下」，镜头推到香案前 |
+| 0 开场（3D） | 鹅颈桥底的体素街景：首页仍是**半侧第三人称**，可 360° 转动 | 点「走到摊位」后镜头**沿路渐渐切到第一人称**；点按画面分段前进；到档口点「坐下」，第一视角正对香案再进选图 |
 | 1 照片 | 相册 / 拍照 / 不用图片 | 拖动移动，双指或滑块缩放 |
 | 2 名字 | 可留空 | 只存 localStorage，可一键清除 |
 | 3 请神 | 轻点三下点燃三炷香 | 香炉上方是观音神像，随香的点燃逐渐亮起；三炷香点完神像放光，点「开始拍打」 |
@@ -50,13 +50,14 @@ python3 -m http.server 8080
 - 免费 5 场：进入「请神」时扣 1 场；用完弹窗提示并回到首页。
 - 四语：en / zh-Hans / zh-Hant / es，文案在 i18n/*.json；首次按浏览器语言自动选择，可随时切换。
 - 离线：Service Worker 预缓存全部文件（含 Three.js）。
-- Pi：js/pi.js 是空函数，首页与结果页留有按钮位；点击只显示「尚未接入」，不会假装支付成功。
+- Pi：首页「Pi 登录」在 Pi 浏览器或 Sandbox 里调用 `Pi.authenticate`，成功后按钮显示用户名。普通浏览器里会提示去 Pi 浏览器 / Sandbox 打开，不会崩溃。支付按钮仍不发场次。见 `docs/pi-signin.md`。
 
 ## 目录结构
 
 ~~~
 da-xiao-ren/
 ├── index.html            页面骨架与各步骤的 DOM
+├── docs/pi-signin.md     Pi 门户登记、Sandbox 试登录、后端边界
 ├── manifest.webmanifest  PWA 清单（fullscreen / portrait）
 ├── sw.js                 离线缓存
 ├── css/style.css
@@ -70,7 +71,7 @@ da-xiao-ren/
 │   ├── audio.js          Web Audio 音效合成
 │   ├── ui.js             指引、步骤条、计数、弹窗、toast
 │   ├── photo.js          选图 / 拍照 / 裁剪（仅本机，大图压到 1280px）
-│   ├── pi.js             Pi Login / Payment 占位
+│   ├── pi.js             Pi 登录（支付仍需后端，前端不发场次）
 │   ├── pwa.js            Service Worker 注册
 │   ├── util.js           数学、缓动、震动
 │   ├── vendor/           three.module.min.js（Three.js r170，MIT）
@@ -96,8 +97,8 @@ da-xiao-ren/
 
 ## 隐私
 
-- 图片：只在浏览器里解码、裁剪、绘制，不上传、不存储，关闭页面即消失。
-- localStorage 里只有四项：dxr.lang、dxr.name、dxr.quota、dxr.sound。
+- 图片：只在浏览器里解码、裁剪、绘制，不上传、不存储，关闭页面即消失。登录 Pi 也不会把图片发出去。
+- localStorage 里只有四项：dxr.lang、dxr.name、dxr.quota、dxr.sound。Pi 的 uid、用户名和 accessToken 只留在内存里，刷新即消失，页面不显示 token。
 
 ## 免费场次与测试
 
@@ -105,7 +106,9 @@ da-xiao-ren/
 
 ## 接入 Pi
 
-js/pi.js 里的 piLogin() / piPayment() 目前直接返回 { ok: false, code: 'NOT_IMPLEMENTED' }。接入步骤写在文件头注释里：加载 Pi SDK → Pi.authenticate → 把 accessToken 交给自己的后端校验 → 支付由后端创建并确认 → 确认后再加场次。不要只凭前端回调加场次。
+登录已经接上 Pi Browser SDK（`https://sdk.minepi.com/pi-sdk.js`）。启动时调用 `Pi.init({ version: '2.0', sandbox: true })`；在 Pi 浏览器或 Sandbox 里点「Pi 登录」会走 `Pi.authenticate(['username', 'payments'], …)`，按钮改成用户名。普通桌面浏览器里登录会说明要去 Pi 浏览器或 Sandbox 打开，页面不崩溃。
+
+支付仍不在前端完成：`piPayment()` 返回 `BACKEND_REQUIRED`，不会调用 `Pi.createPayment`，也不会加场次。登记应用、Sandbox、accessToken 校验和支付后端见 [docs/pi-signin.md](docs/pi-signin.md)。不要把 API Key 写进这个静态页面。
 
 ## 新增语言
 
@@ -115,7 +118,7 @@ js/pi.js 里的 piLogin() / piPayment() 目前直接返回 { ok: false, code: 'N
 
 ## 离线缓存与更新
 
-sw.js 采用「缓存优先」。改动任何文件后请把 sw.js 里的 VERSION 改一下（当前是 dxr-v5），否则已经访问过的手机会继续使用旧缓存。
+sw.js 采用「缓存优先」。改动任何文件后请把 sw.js 里的 VERSION 改一下（当前是 dxr-v6），否则已经访问过的手机会继续使用旧缓存。Pi SDK 在 `sdk.minepi.com`，不进离线缓存；脚本加载失败时仪式照常进行。
 
 ## 测试
 
@@ -124,7 +127,15 @@ python3 -m http.server 8080 &
 node tools/smoke-test.cjs http://localhost:8080/ ./shots ./sample.png
 ~~~
 
-需要 Playwright（npm i -D playwright）。脚本用手机视口跑完一整轮：确认默认是半侧面视角、转动视角、点按前进（并确认是沿街道走而不是沿转过的镜头方向）、跳过后返回、走到档口坐下、上传大图、20 击、掷筊，并检查绘制调用数、震动调用、四语切换、离线重载、免费次数用尽，以及禁用 WebGL 时自动跳过开场。无头 Chromium 用 SwiftShader 软渲染 3D，帧率低但按真实时间推进，所以行走秒数与真机一致。
+需要 Playwright（npm i -D playwright）。脚本用手机视口跑完一整轮：确认默认半侧面视角、拖动环顾、点按沿街道前进、跳过后返回、走到档口坐下、上传大图、20 击、掷筊，并检查绘制调用数、震动调用、四语切换、离线重载、免费次数耗尽，以及禁用 WebGL 时自动跳过开场。无头 Chromium 用 SwiftShader 软渲染 3D，帧率低但按真实时间推进，所以行走秒数与真机一致。同一轮里会点「Pi 登录」和「解锁更多场次」：桌面浏览器应看到去 Pi 浏览器 / Sandbox 的说明，且场次不变。
+
+只测登录、不跑仪式：
+
+~~~sh
+node tools/pi-login-test.cjs http://localhost:8080/
+~~~
+
+手动用 Sandbox 看真实用户名的步骤写在 docs/pi-signin.md。
 
 ## 已知限制
 
@@ -134,7 +145,7 @@ node tools/smoke-test.cjs http://localhost:8080/ ./shots ./sample.png
 - 横屏可用但布局较紧凑，建议竖屏；manifest 已声明 portrait。
 - iOS Safari 不支持网页全屏 API，全屏依赖「添加到主屏幕」后的独立模式。
 - 音效全部为合成音，没有录音素材。
-- 震动只在支持 navigator.vibrate 的浏览器（主要是 Android Chrome）上生效，iOS 上没有震动。
+- 拍打震动：点按瞬间通过 `navigator.vibrate` 预约一拍（与拖鞋下落对齐）；第 5/10/15/20 击额外加强。需 **Android Chrome / Pi Browser 等支持震动的浏览器**；**iOS Safari 不支持网页震动**，只能看到画面抖动。
 
 ## 第三方
 

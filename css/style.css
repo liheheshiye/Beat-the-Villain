@@ -198,6 +198,15 @@ body {
   border-color: rgba(231, 184, 90, 0.4);
 }
 .btn--small { min-height: 46px; padding: 0 16px; font-size: 15px; }
+#btn-pi-login {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#btn-pi-login.is-pi-user {
+  color: var(--gold);
+  border-color: rgba(231, 184, 90, 0.85);
+}
 
 .btn--link {
   min-height: 44px;
