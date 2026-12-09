@@ -328,6 +328,11 @@ html:lang(en) .title, html:lang(es) .title { letter-spacing: 0.03em; }
   text-align: center;
   color: rgba(194, 173, 157, 0.85);
 }
+.fineprint--tap {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
 
 /* ---------- photo ---------- */
 .photo-frame {

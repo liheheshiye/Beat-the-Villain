@@ -332,6 +332,25 @@ function bind() {
     refreshHome();
     ui.toast(t('toast.reset'));
   });
+  // Home disclaimer: tap 5 times quickly to refill free rounds (hidden reset).
+  (function () {
+    const el = $('#disclaimer-tap');
+    if (!el) return;
+    let taps = 0;
+    let timer = 0;
+    el.addEventListener('click', function () {
+      clearTimeout(timer);
+      taps += 1;
+      if (taps >= 5) {
+        taps = 0;
+        store.resetQuota();
+        refreshHome();
+        ui.toast(t('toast.reset'));
+        return;
+      }
+      timer = setTimeout(function () { taps = 0; }, 1600);
+    });
+  })();
   $('#btn-lang').addEventListener('click', showLangModal);
   $('#btn-sound').addEventListener('click', toggleSound);
   $('#btn-fs').addEventListener('click', toggleFullscreen);
