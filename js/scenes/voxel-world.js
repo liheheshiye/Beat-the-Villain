@@ -10,10 +10,11 @@ import * as THREE from '../vendor/three.module.min.js';
 export const STREET = {
   startX: 2,
   laneZ: 3.6,
-  minX: -8,
-  maxX: 44,
-  minZ: 1.85,
-  maxZ: 5.95,
+  // Walkable: near pavement (stalls), road, and far pavement to the shop fronts (~z -6).
+  minX: -20,
+  maxX: 62,
+  minZ: -5.5,
+  maxZ: 6.25,
   stallX: 32,
   stallZ: 5.4,
   stoolZ: 4.15,

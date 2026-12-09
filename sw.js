@@ -1,6 +1,6 @@
 /* Offline service worker: precache every asset, serve cache-first.
    Bump VERSION whenever files change so phones pick up the new build. */
-const VERSION = 'dxr-v15';
+const VERSION = 'dxr-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -24,9 +24,17 @@ const ASSETS = [
   './js/scenes/voxel-world.js',
   './js/scenes/voxel-actors.js',
   './js/vendor/three.module.min.js',
+  './js/vendor/GLTFLoader.js',
+  './js/vendor/DRACOLoader.js',
+  './js/vendor/BufferGeometryUtils.js',
+  './js/vendor/draco/draco_wasm_wrapper.js',
+  './js/vendor/draco/draco_decoder.js',
+  './js/vendor/draco/draco_decoder.wasm',
   './js/scenes/invite.js',
+  './js/scenes/deity3d.js',
   './js/scenes/slap.js',
   './js/scenes/blocks.js',
+  './models/guanyin.glb',
   './i18n/en.json',
   './i18n/zh-Hans.json',
   './i18n/zh-Hant.json',

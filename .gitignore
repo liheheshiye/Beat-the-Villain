@@ -2,3 +2,5 @@
 node_modules/
 smoke-shots/
 shots/
+models/*-src.glb
+models/guanyin-src.glb

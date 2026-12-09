@@ -18,7 +18,8 @@ import { clamp, lerp, easeInOutCubic, buzz } from '../util.js';
 const WALK_SPEED = 4.4;
 const AUTO_SPEED = 7.6;
 const TAP_STEP = 3.6;
-const HOLD_WALK_MS = 160;
+const HOLD_WALK_MS = 140;
+const DRAG_PX = 14;
 const CAM_DIST = 7.8;
 const EYE_STAND = 1.72;
 const EYE_SIT = 1.38;
@@ -93,13 +94,14 @@ export function createIntroScene(app) {
   }
 
   function stepAlongYaw(dist) {
+    // Manual step cancels auto-nav, but must keep the new step target.
+    auto = false;
     const fx = Math.cos(yaw);
     const fz = Math.sin(yaw);
     target = {
       x: clamp(pos.x + fx * dist, STREET.minX, STREET.maxX),
       z: clamp(pos.z + fz * dist, STREET.minZ, STREET.maxZ)
     };
-    cancelAutoPath();
   }
 
   function syncViewToggleButton() {
@@ -217,8 +219,8 @@ export function createIntroScene(app) {
     const fz = Math.sin(viewYaw);
     outPos.set(px - fx * CAM_DIST, 3.4 + viewPitch * 4.5, pz - fz * CAM_DIST);
     outLook.set(px + fx * 4, 1.7, pz + fz * 4);
-    outPos.x = clamp(outPos.x, -22, 72);
-    outPos.z = clamp(outPos.z, 0.5, 6.2);
+    outPos.x = clamp(outPos.x, STREET.minX - 10, STREET.maxX + 12);
+    outPos.z = clamp(outPos.z, STREET.minZ - 1.5, STREET.maxZ + 1.2);
     outPos.y = clamp(outPos.y, 1.4, 8.2);
   }
 
@@ -367,7 +369,8 @@ export function createIntroScene(app) {
       app.go('photo');
       return;
     }
-    if (mode !== 'idle') return;
+    // Allow re-trigger from idle/walking (e.g. after free-roam), but not after sit.
+    if (mode === 'sitting' || mode === 'arrived') return;
     mode = 'walking';
     auto = !!isAuto;
     fpBlendGoal = 1;
@@ -422,16 +425,15 @@ export function createIntroScene(app) {
     const dy = y - ptr.y;
     ptr.x = x;
     ptr.y = y;
-    if (!ptr.drag && Math.hypot(x - ptr.x0, y - ptr.y0) > 8) {
+    if (!ptr.drag && Math.hypot(x - ptr.x0, y - ptr.y0) > DRAG_PX) {
       ptr.drag = true;
+      ptr.holdWalk = false;
       cancelAutoPath();
     }
     if (ptr.drag) {
       yaw += dx * 0.006;                 // drag right = look right
-      pitch = clamp(pitch + dy * 0.004, -0.32, 0.75);
-      return;
+      pitch = clamp(pitch - dy * 0.004, -0.32, 0.75); // drag up = look up (screen y grows downward)
     }
-    if (ptr.down && performance.now() - ptr.downAt >= HOLD_WALK_MS) ptr.holdWalk = true;
   }
 
   function ensureWalkMode() {
@@ -478,6 +480,10 @@ export function createIntroScene(app) {
     let dirZ = Math.sin(yaw);
 
     const canFreeMove = mode === 'idle' || mode === 'walking' || mode === 'arrived';
+    // Hold-to-walk must be armed in update: a still finger never fires pointermove.
+    if (ptr.down && !ptr.drag && performance.now() - ptr.downAt >= HOLD_WALK_MS) {
+      ptr.holdWalk = true;
+    }
     if (canFreeMove && ptr.holdWalk && ptr.down && !ptr.drag) {
       ensureWalkMode();
       cancelAutoPath();
@@ -495,7 +501,7 @@ export function createIntroScene(app) {
         stepIndex = idx;
         sfx.step();
       }
-    } else if (mode === 'walking' && target) {
+    } else if ((mode === 'idle' || mode === 'walking') && target) {
       const dx = target.x - pos.x;
       const dz = target.z - pos.z;
       const d = Math.hypot(dx, dz);

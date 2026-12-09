@@ -1,0 +1,7 @@
+Water-Moon Guanyin (Avalokiteshvara) 3D scan
+Source sculpture: Minneapolis Institute of Art, 12th century CE
+Scan / dataset: Minneapolis Institute of Art / Scan-the-World (Zenodo record 20238878)
+License: CC0 1.0 Universal (Public Domain Dedication)
+
+This repository ships a decimated, Draco-compressed derivative for mobile use.
+Original high-resolution assets remain under the same CC0 terms.

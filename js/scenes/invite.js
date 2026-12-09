@@ -1,10 +1,12 @@
 /**
  * Invite scene: tap three times to light three incense sticks, then the deity's seal appears.
  * Taps anywhere on the stage count, so it stays easy on small screens.
+ * Guanyin prefers a lightweight CC0 3D scan; falls back to the 2D draw if WebGL/model fails.
  */
 import { sfx } from '../audio.js';
 import { rand, clamp, easeOutBack, buzz } from '../util.js';
 import { drawAltar, drawDeity, SERIF } from '../gfx/draw.js';
+import { createDeity3d } from './deity3d.js';
 
 export function createInviteScene(app) {
   let active = false;
@@ -15,6 +17,7 @@ export function createInviteScene(app) {
   let summoned = false;
   let smoke = [];
   const sticks = [0, 1, 2].map(function () { return { lit: false, t: 0 }; });
+  const deity3d = createDeity3d();
 
   function layout(w, h) {
     const top = 118;                 // below the guide line
@@ -37,9 +40,15 @@ export function createInviteScene(app) {
     sticks.forEach(function (s) { s.lit = false; s.t = 0; });
     app.ui.show('btn-invite-start', false);
     app.ui.setGuide('invite.guide1', { n: 0 });
+    deity3d.setLit(0);
+    deity3d.setSummoned(false);
+    deity3d.setVisible(true);
   }
 
-  function exit() { active = false; }
+  function exit() {
+    active = false;
+    deity3d.setVisible(false);
+  }
 
   function summon() {
     summoned = true;
@@ -48,6 +57,7 @@ export function createInviteScene(app) {
     buzz([30, 40, 30]);
     app.ui.setGuide('invite.guide3');
     app.ui.show('btn-invite-start', true);
+    deity3d.setSummoned(true);
   }
 
   function pointerDown() {
@@ -85,6 +95,8 @@ export function createInviteScene(app) {
       p.r += 9 * dt;
     }
     if (smoke.length && smoke[0].life > smoke[0].max) smoke = smoke.filter(function (p) { return p.life < p.max; });
+    deity3d.setLit(lit / 3);
+    deity3d.update(dt);
   }
 
   function drawBurner(ctx, cx, baseY, bw) {
@@ -141,13 +153,13 @@ export function createInviteScene(app) {
   }
 
   function drawHalo(ctx, L) {
+    const use3d = deity3d.available();
     const appear = summoned ? easeOutBack(clamp(summonT / 0.45, 0, 1)) : 0;
     const pulse = summoned ? 1 + Math.sin(time * 2.2) * 0.03 : 1;
     const r = L.haloR;
 
     if (!summoned) {
-      // the deity waits on the altar, dim until the incense is lit
-      drawDeity(ctx, L.cx, L.haloY, r, lit / 3 * 0.35);
+      if (!use3d) drawDeity(ctx, L.cx, L.haloY, r, lit / 3 * 0.35);
       return;
     }
 
@@ -155,7 +167,7 @@ export function createInviteScene(app) {
     ctx.translate(L.cx, L.haloY);
     ctx.scale(appear * pulse, appear * pulse);
 
-    // rays once the deity has arrived
+    // rays once the deity has arrived (2D ornament around the 3D statue)
     ctx.save();
     ctx.rotate(time * 0.25);
     ctx.strokeStyle = 'rgba(231,184,90,0.55)';
@@ -170,13 +182,14 @@ export function createInviteScene(app) {
     }
     ctx.restore();
 
-    drawDeity(ctx, 0, 0, r, 1);
+    if (!use3d) drawDeity(ctx, 0, 0, r, 1);
 
     ctx.restore();
   }
 
   function draw(ctx, w, h) {
     const L = layout(w, h);
+    deity3d.place(L.cx, L.haloY, Math.min(w * 0.78, h * 0.46, 380));
     drawAltar(ctx, w, h, L.groundY);
 
     const baseY = L.groundY + L.bw * 0.26;

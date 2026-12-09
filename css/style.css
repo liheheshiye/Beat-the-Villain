@@ -36,7 +36,7 @@ body {
   -webkit-touch-callout: none;
 }
 
-#stage, #stage3d {
+#stage, #stage3d, #deity3d {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -44,7 +44,16 @@ body {
   display: block;
   touch-action: none;
 }
-#stage[hidden], #stage3d[hidden] { display: none; }
+#deity3d {
+  z-index: 1;
+  pointer-events: none;
+  inset: auto;
+  left: 0;
+  top: 0;
+  width: 280px;
+  height: 280px;
+}
+#stage[hidden], #stage3d[hidden], #deity3d[hidden] { display: none; }
 
 /* ---------- top bar ---------- */
 .topbar {
