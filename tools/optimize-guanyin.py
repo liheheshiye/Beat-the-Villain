@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decimate Guanyin scan, bake dirt/AO vertex colors, export Draco GLB."""
+"""Decimate textured Guanyin scan, shrink maps, export Draco GLB for mobile."""
 import bpy
 import mathutils
 from pathlib import Path
@@ -18,6 +18,14 @@ bpy.context.view_layer.objects.active = objs[0]
 if len(objs) > 1:
     bpy.ops.object.join()
 obj = bpy.context.view_layer.objects.active
+
+for img in bpy.data.images:
+    w, h = img.size
+    print('IMAGE', img.name, w, h)
+    if max(w, h) > 1024 and w > 0 and h > 0:
+        scale = 1024 / max(w, h)
+        img.scale(max(1, int(w * scale)), max(1, int(h * scale)))
+        print('  ->', tuple(img.size))
 
 minc = mathutils.Vector((1e9, 1e9, 1e9))
 maxc = mathutils.Vector((-1e9, -1e9, -1e9))
@@ -42,46 +50,24 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 nfaces = len(obj.data.polygons)
 print('FACES_BEFORE', nfaces)
 mod = obj.modifiers.new('Decimate', 'DECIMATE')
-mod.ratio = min(1.0, 48000 / max(nfaces, 1))
+mod.ratio = min(1.0, 36000 / max(nfaces, 1))
 bpy.ops.object.modifier_apply(modifier='Decimate')
 print('FACES_AFTER', len(obj.data.polygons))
-
-# Smooth museum-scan look: no vertex-color noise, warm wood/lacquer material only.
-mesh = obj.data
-while mesh.color_attributes:
-    mesh.color_attributes.remove(mesh.color_attributes[0])
 bpy.ops.object.shade_smooth()
-if hasattr(mesh, 'use_auto_smooth'):
-    mesh.use_auto_smooth = True
-
-mat = bpy.data.materials.new('GuanyinPaint')
-mat.use_nodes = True
-nt = mat.node_tree
-nodes = nt.nodes
-links = nt.links
-nodes.clear()
-out_n = nodes.new('ShaderNodeOutputMaterial')
-bsdf = nodes.new('ShaderNodeBsdfPrincipled')
-bsdf.inputs['Base Color'].default_value = (0.90, 0.82, 0.66, 1.0)
-bsdf.inputs['Roughness'].default_value = 0.36
-if 'Specular IOR Level' in bsdf.inputs:
-    bsdf.inputs['Specular IOR Level'].default_value = 0.55
-bsdf.inputs['Metallic'].default_value = 0.05
-links.new(bsdf.outputs['BSDF'], out_n.inputs['Surface'])
-obj.data.materials.clear()
-obj.data.materials.append(mat)
 
 bpy.ops.export_scene.gltf(
     filepath=str(OUT),
     export_format='GLB',
     export_apply=True,
-    export_texcoords=False,
+    export_texcoords=True,
     export_normals=True,
-    export_attributes=False,
     export_materials='EXPORT',
+    export_image_format='JPEG',
+    export_jpeg_quality=80,
     export_draco_mesh_compression_enable=True,
     export_draco_mesh_compression_level=7,
     export_draco_position_quantization=14,
     export_draco_normal_quantization=10,
+    export_draco_texcoord_quantization=12,
 )
 print('WROTE', OUT, 'bytes', OUT.stat().st_size)

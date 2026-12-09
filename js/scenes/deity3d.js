@@ -85,13 +85,20 @@ export function createDeity3d() {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach(function (m) {
             if (!m) return;
-            // Geometry scan has no albedo map; treat as warm lacquered wood under temple light.
             m.side = THREE.FrontSide;
-            m.vertexColors = false;
-            if ('roughness' in m) m.roughness = 0.45;
-            if ('metalness' in m) m.metalness = 0.04;
-            m.color = new THREE.Color(0xe8d2a8);
-            m.emissive = new THREE.Color(0x6a4018);
+            // Keep photogrammetry albedo when present; otherwise warm lacquer fallback.
+            if (!m.map) {
+              m.vertexColors = false;
+              m.color = new THREE.Color(0xe8d2a8);
+            } else {
+              m.color = new THREE.Color(0xffffff);
+              if (m.map.colorSpace !== undefined) m.map.colorSpace = THREE.SRGBColorSpace;
+              m.map.anisotropy = 4;
+              m.map.needsUpdate = true;
+            }
+            if ('roughness' in m) m.roughness = Math.min(0.55, m.roughness == null ? 0.42 : m.roughness);
+            if ('metalness' in m) m.metalness = Math.min(0.08, m.metalness == null ? 0.04 : m.metalness);
+            m.emissive = new THREE.Color(0x5a3814);
             m.emissiveIntensity = 0;
             m.needsUpdate = true;
           });
@@ -171,7 +178,10 @@ export function createDeity3d() {
         m.transparent = false;
         m.opacity = 1;
         m.depthWrite = true;
-        if (m.color) m.color.setRGB(0.94 * shade, 0.88 * shade, 0.76 * shade);
+        if (m.color) {
+          if (m.map) m.color.setRGB(shade, shade, shade);
+          else m.color.setRGB(0.94 * shade, 0.88 * shade, 0.76 * shade);
+        }
         if (m.emissive) m.emissiveIntensity = glow;
       });
     });

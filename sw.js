@@ -1,6 +1,6 @@
 /* Offline service worker: precache every asset, serve cache-first.
    Bump VERSION whenever files change so phones pick up the new build. */
-const VERSION = 'dxr-v22';
+const VERSION = 'dxr-v23';
 const ASSETS = [
   './',
   './index.html',
