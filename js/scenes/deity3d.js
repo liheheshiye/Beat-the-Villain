@@ -24,8 +24,12 @@ export function createDeity3d() {
   let time = 0;
   let lastW = 0;
   let lastH = 0;
-  let dprCap = 2;
+  let dprCap = 2.5;
+  let baseScale = 1;
+  let faceYaw = 0;
   const loadWaiters = [];
+  /** Target seated height in world units so the fixed camera frames the whole statue. */
+  const FIT_HEIGHT = 1.85;
 
   function notifyReady() {
     while (loadWaiters.length) loadWaiters.shift()(ready && !failed);
@@ -52,23 +56,22 @@ export function createDeity3d() {
     }
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.22;
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(28, 1, 0.05, 40);
-    camera.position.set(0, 1.15, 3.6);
-    camera.lookAt(0, 0.92, 0);
+    camera.position.set(0, 0.98, 3.85);
+    camera.lookAt(0, 0.82, 0);
 
-    const hemi = new THREE.HemisphereLight(0xffefd6, 0x3a2030, 1.25);
-    scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff6e4, 2.1);
-    key.position.set(2.4, 5.0, 3.6);
+    // Warm shrine light: readable wood paint, still one practical.
+    scene.add(new THREE.HemisphereLight(0xffe2c0, 0x2a1418, 0.78));
+    const key = new THREE.DirectionalLight(0xffd2a0, 2.05);
+    key.position.set(0.45, 2.0, 3.6);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xb7c7ff, 0.55);
-    fill.position.set(-2.8, 2.0, 1.6);
+    const fill = new THREE.DirectionalLight(0xd89868, 0.45);
+    fill.position.set(-2.2, 0.6, 1.8);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight(0xffd27a, 0.85);
-    rim.position.set(0.2, 2.6, -3.0);
-    scene.add(rim);
-    scene.add(new THREE.AmbientLight(0xffe0b0, 0.35));
+    scene.add(new THREE.AmbientLight(0x3a2418, 0.42));
 
     const draco = new DRACOLoader();
     draco.setDecoderPath(DRACO_PATH);
@@ -85,27 +88,46 @@ export function createDeity3d() {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach(function (m) {
             if (!m) return;
-            m.side = THREE.FrontSide;
-            // Keep photogrammetry albedo when present; otherwise warm lacquer fallback.
+            // Scan is authored double-sided; keep both faces so the robe reads solid.
+            m.side = THREE.DoubleSide;
+            // Keep photogrammetry albedo (polychrome wood). Never replace it with flat clay.
             if (!m.map) {
               m.vertexColors = false;
               m.color = new THREE.Color(0xe8d2a8);
             } else {
               m.color = new THREE.Color(0xffffff);
               if (m.map.colorSpace !== undefined) m.map.colorSpace = THREE.SRGBColorSpace;
-              m.map.anisotropy = 4;
+              m.map.anisotropy = 8;
               m.map.needsUpdate = true;
             }
-            if ('roughness' in m) m.roughness = Math.min(0.55, m.roughness == null ? 0.42 : m.roughness);
-            if ('metalness' in m) m.metalness = Math.min(0.08, m.metalness == null ? 0.04 : m.metalness);
-            m.emissive = new THREE.Color(0x5a3814);
+            if (m.normalMap) {
+              m.normalScale = new THREE.Vector2(0.85, 0.85);
+              m.normalMap.needsUpdate = true;
+            }
+            // Old lacquered wood: matte, not a wet game material.
+            if ('roughness' in m) m.roughness = Math.max(0.78, m.roughness == null ? 0.82 : m.roughness);
+            if ('metalness' in m) m.metalness = 0;
+            m.emissive = new THREE.Color(0x000000);
             m.emissiveIntensity = 0;
             m.needsUpdate = true;
           });
         });
-        // Face the camera (altar looks toward -Z in world; model faces +Z after export).
-        root.rotation.y = Math.PI;
+        root.rotation.y = faceYaw;
         root.position.set(0, 0, 0);
+        // Photogrammetry scans often arrive in raw scan units — fit to the camera frustum.
+        const box = new THREE.Box3().setFromObject(root);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const tall = Math.max(size.y, 0.001);
+        baseScale = FIT_HEIGHT / tall;
+        root.scale.setScalar(baseScale);
+        root.position.set(
+          -center.x * baseScale,
+          -box.min.y * baseScale,
+          -center.z * baseScale
+        );
         scene.add(root);
         ready = true;
         notifyReady();
@@ -122,7 +144,8 @@ export function createDeity3d() {
 
   function place(cx, cy, size) {
     if (!canvas) return;
-    const s = Math.max(120, size || 280);
+    // Large enough to read painted wood detail, still framed above the burner.
+    const s = Math.max(160, Math.min(size || 280, 320));
     canvas.style.width = s + 'px';
     canvas.style.height = s + 'px';
     canvas.style.left = Math.round(cx - s / 2) + 'px';
@@ -167,9 +190,9 @@ export function createDeity3d() {
 
   function applyLook() {
     if (!root) return;
-    const glow = summoned ? 0.48 + Math.sin(time * 2.2) * 0.05 : lit * 0.18;
-    // Keep the mesh opaque: low alpha on dense scans reads as a broken point cloud.
-    const shade = summoned ? 1 : 0.62 + lit * 0.35;
+    // Keep the scan's own paint. A pulsing emissive is what made the statue look lit from inside.
+    const glow = 0;
+    const shade = summoned ? 1 : 0.9 + lit * 0.1;
     root.traverse(function (obj) {
       if (!obj.isMesh) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -179,21 +202,32 @@ export function createDeity3d() {
         m.opacity = 1;
         m.depthWrite = true;
         if (m.color) {
+          // Keep map at near-white so JPEG paint colors stay vivid.
           if (m.map) m.color.setRGB(shade, shade, shade);
           else m.color.setRGB(0.94 * shade, 0.88 * shade, 0.76 * shade);
         }
-        if (m.emissive) m.emissiveIntensity = glow;
+        if (m.emissive) {
+          m.emissive.setHex(0x000000);
+          m.emissiveIntensity = glow;
+        }
       });
     });
     if (summoned) {
       const appear = Math.min(1, summonT / 0.45);
-      const s = appear * (1 + Math.sin(time * 2.2) * 0.012);
-      root.scale.setScalar(s);
-      root.rotation.y = Math.PI + Math.sin(time * 0.35) * 0.04;
+      root.scale.setScalar(baseScale * appear);
+      root.rotation.y = faceYaw;
+      root.visible = true;
     } else {
-      root.scale.setScalar(0.96 + lit * 0.04);
-      root.rotation.y = Math.PI;
+      // Do not preview the statue while lighting incense — only appear on summon.
+      root.scale.setScalar(baseScale);
+      root.rotation.y = faceYaw;
+      root.visible = false;
     }
+  }
+
+  function setFaceYaw(rad) {
+    faceYaw = Number(rad) || 0;
+    if (root) root.rotation.y = faceYaw;
   }
 
   function update(dt) {
@@ -202,7 +236,9 @@ export function createDeity3d() {
     if (summoned) summonT += dt;
     resize(false);
     applyLook();
-    renderer.render(scene, camera);
+    // Hide the overlay until there is something to show (avoids a blank/huge crop box).
+    if (canvas) canvas.hidden = !(root && root.visible);
+    if (root && root.visible) renderer.render(scene, camera);
   }
 
   function available() {
@@ -213,6 +249,7 @@ export function createDeity3d() {
     setVisible: setVisible,
     setLit: setLit,
     setSummoned: setSummoned,
+    setFaceYaw: setFaceYaw,
     place: place,
     update: update,
     whenReady: whenReady,

@@ -6,6 +6,9 @@
 ![开场体素街景](docs/home.png)
 ![走到档口](docs/walk.png)
 ![请神](docs/invite.png)
+![祭白虎](docs/rite-tiger.png)
+![撒豆](docs/rite-beans.png)
+![化宝](docs/rite-burn.png)
 ![拍打](docs/slap.png)
 ![结果](docs/result.png)
 
@@ -28,9 +31,10 @@ python3 -m http.server 8080
 | 0 开场（3D） | 鹅颈桥底的体素街景：首页仍是**半侧第三人称**，可 360° 转动 | 点「走到摊位」后镜头**沿路渐渐切到第一人称**；点按画面分段前进；到档口点「坐下」，第一视角正对香案再进选图 |
 | 1 照片 | 相册 / 拍照 / 不用图片 | 拖动移动，双指或滑块缩放 |
 | 2 名字 | 可留空 | 只存 localStorage，可一键清除 |
-| 3 请神 | 轻点三下点燃三炷香 | 香炉上方是观音神像，随香的点燃逐渐亮起；三炷香点完神像放光，点「开始拍打」 |
+| 3 请神 | 轻点三下点燃三炷香 | 香炉、线香和观音都是纸扎贴纸：点香时背光暗显，三炷香点完观音从莲花座上出现、背光放亮，点「开始拍打」 |
 | 4 拍打 | 点击纸人 20 下 | 每击留下脚印与裂纹；第 5/10/15/20 击进入不同碎裂阶段并换音效；第 20 击纸碎 |
-| 5 掷筊 | 掷到圣筊结束 | 笑筊 / 阴筊则再掷一次 |
+| 5 化解 | 祭白虎 → 撒豆 → 接贵人 → 化宝 | 拖肥猪肉封住纸白虎的嘴，打烂的小人纸随即送入虎口；点按 7 次撒芝麻绿豆；点 3 次贵人纸；点按把衣纸元宝抛进化宝炉 |
+| 6 掷筊 | 掷到圣筊结束 | 笑筊 / 阴筊则再掷一次 |
 
 开场随时可跳过：首页的「跳过入场直接开始」和行走中的同名链接都直接进入选图。跳过不额外消耗免费场次。
 
@@ -63,6 +67,8 @@ da-xiao-ren/
 ├── css/style.css
 ├── i18n/                 en / zh-Hans / zh-Hant / es 文案（JSON）
 ├── icons/                图标（SVG 源 + PNG）
+├── assets/               化解步骤的原创纸扎风贴纸（sprite-*.webp）
+├── models/               观音 3D 模型（CC0）与许可证
 ├── js/
 │   ├── main.js           启动、步骤路由、按钮绑定、渲染循环
 │   ├── config.js         可调常量（20 击、碎裂阶段、免费场次等）
@@ -91,6 +97,10 @@ da-xiao-ren/
 - 开场与行走进同一个场景：首屏就是街景，`go('walk')` 只切换浮层并让镜头开始移动，所以从「回到首页」再进来时街景会重置。自动行走时相机会跟在身后，到档口后切到斜侧机位，坐下时推到香案前再淡出。
 - 纸的破坏：纸面是一张 720px 的离屏贴图（图片 + 「小人」标题 + 名字）。每击把脚印和裂纹直接画进这张贴图，所以损伤是永久的。纸同时被切成 9×9 的不规则网格，每击给附近网格加损伤；第 5/10/15 击分别撕掉损伤最大的 4 / 10 / 18 片，第 20 击全部飞散。
 - 请神：香案下方那块红底金边的牌匾写「有求必應」，香炉上方是 Minneapolis Institute of Art 水月观音 **带彩色扫描贴图** 的轻量 3D 坐像（CC0，约 1.1MB Draco；WebGL 失败时回退 2D）。请神前按已点燃的香数逐渐显亮，点完三炷香后放光。牌匾是中文装饰文字，与店铺招牌一样写死在代码里，不进 i18n。
+- 请神和化解四步的道具是本项目自己生成的纸扎风贴纸（`assets/sprite-*.webp`，共 18 张约 790KB，全部预缓存）：观音坐像、香炉、线香、纸扎背光，黄身黑纹、额头有「王」的纸扎白虎，肥猪肉，红漆豆碗与绿豆、芝麻，化宝炉，金纸束与元宝，化宝的火苗与烟缕，以及送入虎口的小人纸碎片。贴图没加载出来时回退到 Canvas 矢量绘制，流程不会卡住。参考的是同类产品的画风和互动方式，没有使用它们的任何图片；`tmp-comp/` 里那几张是竞品素材，不要打包或上线。
+- 祭白虎分两拍：先把肥猪肉拖到虎口（靠近时有吸附和虚线圈提示），封口后打烂的小人纸从下方飞入虎口被吞掉（只有金光，不烧也不冒烟，火与烟留给化宝），然后才进入撒豆。
+- 化宝的火与烟同样是纸扎贴纸：三款火苗、两款烟缕，扁平色块加墨线勾边，火星是程序画的扁平四角星；数量压得比较小，不遮住炉里的元宝，「化解完成」横幅放在火焰上方。
+- 请神原来用的 3D 观音扫描像（CC0）保留成开关：`js/scenes/invite.js` 顶部的 `USE_3D_DEITY` 改成 `true` 即可恢复。默认关闭，所以 `models/guanyin.glb`、GLTFLoader、DRACOLoader 和 Draco 解码器已从离线预缓存里去掉（省约 2MB）；打开开关时要把它们加回 `sw.js` 的 `ASSETS`。
 - 掷筊不是直上直下：筊杯先从手边被拿起，再沿抛物线斜抛出去，落地后还有两次小弹跳，两片落地时刻不同；落地判定在弹跳结束时结算。
 - 掷筊只在圣筊结束。为了不让玩家一直掷不到，圣筊概率随次数提高：前两次 45%，第 3–4 次 65%，第 5 次起必出。
 - 名字只写入 localStorage 的 dxr.name；图片只在内存里，刷新即消失。
@@ -108,7 +118,9 @@ da-xiao-ren/
 
 登录已经接上 Pi Browser SDK（`https://sdk.minepi.com/pi-sdk.js`）。启动时调用 `Pi.init({ version: '2.0', sandbox: true })`；在 Pi 浏览器或 Sandbox 里点「Pi 登录」会走 `Pi.authenticate(['username', 'payments'], …)`，按钮改成用户名。普通桌面浏览器里登录会说明要去 Pi 浏览器或 Sandbox 打开，页面不崩溃。
 
-支付仍不在前端完成：`piPayment()` 返回 `BACKEND_REQUIRED`，不会调用 `Pi.createPayment`，也不会加场次。登记应用、Sandbox、accessToken 校验和支付后端见 [docs/pi-signin.md](docs/pi-signin.md)。不要把 API Key 写进这个静态页面。
+付费场次是 1 Pi 换 3 场。在 Pi 浏览器或 Sandbox 登录后，`piPayment()` 才会调用 `Pi.createPayment`。批准、完成和发卡在 Netlify Function `/api/pi-payment`，密钥用环境变量 `PI_NETWORK_API_KEY`，不要写进仓库。
+
+另有每日香火（本地连签解锁金拖鞋）、结果卡分享/邀请码、解压广场，以及香火回馈的 app→用户打款（`/api/pi-payout`，另需环境变量 `PI_WALLET_SEED`）。登记、Sandbox 和支付细节见 [docs/pi-signin.md](docs/pi-signin.md)。
 
 ## 新增语言
 
@@ -118,7 +130,7 @@ da-xiao-ren/
 
 ## 离线缓存与更新
 
-sw.js 采用「缓存优先」。改动任何文件后请把 sw.js 里的 VERSION 改一下（当前是 dxr-v6），否则已经访问过的手机会继续使用旧缓存。Pi SDK 在 `sdk.minepi.com`，不进离线缓存；脚本加载失败时仪式照常进行。
+sw.js 采用「缓存优先」。改动任何文件后请把 sw.js 里的 VERSION 改一下（当前是 dxr-v68），否则已经访问过的手机会继续使用旧缓存。Pi SDK 在 `sdk.minepi.com`，不进离线缓存；脚本加载失败时仪式照常进行。
 
 ## 测试
 
@@ -149,4 +161,6 @@ node tools/pi-login-test.cjs http://localhost:8080/
 
 ## 第三方
 
-- Three.js r170（MIT），`js/vendor/three.module.min.js`，许可证见 `js/vendor/three.LICENSE.txt`。这是唯一的第三方代码，其余均为本项目原创。
+- Three.js r170（MIT），`js/vendor/three.module.min.js`，许可证见 `js/vendor/three.LICENSE.txt`；GLTFLoader、DRACOLoader 与 Draco 解码器同属 Three.js（MIT），用于加载观音模型。
+- 观音模型：Minneapolis Institute of Art 水月观音彩色扫描（CC0 1.0），本仓库是减面加 Draco 压缩的衍生版，许可证见 `models/guanyin.LICENSE.txt`；当前默认不启用（见上文 `USE_3D_DEITY`）。
+- `assets/sprite-*.webp` 是为本项目生成的原创贴纸，不含第三方图片。其余画面与音效均为本项目原创。

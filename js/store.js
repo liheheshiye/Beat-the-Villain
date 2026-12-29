@@ -42,6 +42,13 @@ export const store = {
     this.quota = this.quota - 1;
     return true;
   },
+  /** Add rounds after the payment backend confirms a completed Pi payment. */
+  addQuota(n) {
+    const add = n | 0;
+    if (add <= 0) return this.quota;
+    this.quota = this.quota + add;
+    return this.quota;
+  },
   resetQuota() { this.quota = FREE_ROUNDS; },
 
   get soundOn() { return get(K.sound, '1') !== '0'; },

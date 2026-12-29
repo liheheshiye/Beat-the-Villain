@@ -34,7 +34,13 @@ function assert(cond, msg) {
   });
   const page = await context.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const url = (m.location() && m.location().url) || '';
+    // The Pi SDK and the Netlify functions are not part of the offline cache and may be unreachable.
+    if (url.indexOf('sdk.minepi.com') !== -1 || url.indexOf('/api/') !== -1 || url.indexOf('/.netlify/') !== -1) return;
+    errors.push('console: ' + m.text() + (url ? ' @ ' + url : ''));
+  });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('requestfailed', (r) => {
     // The Pi SDK is loaded from minepi.com and is not part of the offline cache.
@@ -70,21 +76,30 @@ function assert(cond, msg) {
   console.log('look around / walk by tapping');
   assert(Math.abs(st.yaw + 0.4) < 0.05, 'the default view is half-side (yaw ' + st.yaw.toFixed(2) + ')');
   const walkX0 = st.x;
-  await page.mouse.move(260, 380);
+  // The home panel covers the lower half, so look for a spot where the street canvas takes the pointer.
+  const freeY = await page.evaluate(() => {
+    for (const y of [250, 220, 300, 200, 340, 180]) {
+      const el = document.elementFromPoint(260, y);
+      if (el && el.id === 'stage3d') return y;
+    }
+    return 0;
+  });
+  assert(freeY > 0, 'the street canvas takes pointer input on the title screen (y ' + freeY + ')');
+  await page.mouse.move(260, freeY);
   await page.mouse.down();
-  await page.mouse.move(140, 380, { steps: 5 });
+  await page.mouse.move(140, freeY, { steps: 5 });
   await page.mouse.up();
   await page.waitForTimeout(300);
   st = await introState();
   assert(Math.abs(st.yaw + 0.4) > 0.2 && st.mode === 'idle', 'dragging turns the camera without leaving the title screen (yaw ' + st.yaw.toFixed(2) + ')');
-  await page.touchscreen.tap(195, 400);
+  await page.touchscreen.tap(195, freeY);
   await page.waitForTimeout(1200);
   st = await introState();
   assert(st.mode === 'idle' && st.dist > 0.8, 'a tap steps along the view without leaving the title screen');
   assert(st.x - walkX0 > 1, 'a tap walks forward along the street (x +' + (st.x - walkX0).toFixed(2) + ')');
   await page.waitForTimeout(500);
   await shot('01b-walk');
-  await page.tap('#btn-walk-skip');
+  await page.tap('#btn-skip-intro');
   await page.waitForSelector('#screen-photo.active');
   assert(true, 'skip jumps straight to the picture step');
   await page.tap('#btn-back');
@@ -136,6 +151,8 @@ function assert(cond, msg) {
 
   console.log('invite');
   await page.waitForSelector('#screen-invite.active');
+  await page.waitForFunction(() => window.dxr.inviteSpritesReady && window.dxr.inviteSpritesReady(), null, { timeout: 10000 });
+  assert(true, 'the invite stickers are decoded');
   assert((await quota()) === '4', 'one free round is consumed when the ritual starts');
   for (let i = 0; i < 3; i++) {
     await page.touchscreen.tap(195, 600);
@@ -165,10 +182,45 @@ function assert(cond, msg) {
   assert((await hits()) === HITS, 'all ' + HITS + ' hits registered');
   const vibes = await page.evaluate(() => window.__vibes.length);
   assert(vibes >= HITS, 'every hit asks for a short haptic tick (' + vibes + ' calls)');
-  await page.waitForSelector('#btn-to-blocks', { state: 'visible', timeout: 5000 });
+  await page.waitForSelector('#btn-to-rite', { state: 'visible', timeout: 5000 });
+  const chantText = await page.textContent('#chant');
+  assert(chantText && chantText.length > 0, 'slap chant subtitle is shown');
+
+  console.log('rite');
+  await page.tap('#btn-to-rite');
+  await page.waitForSelector('#screen-rite.active');
+  // tiger (drag the pork, then the torn paper is fed in) → beans (7 taps) → noble (3) → burn (~10 taps)
+  await page.waitForFunction(() => window.dxr.riteSpritesReady && window.dxr.riteSpritesReady(), null, { timeout: 10000 });
+  assert(true, 'the rite stickers are decoded');
+  const ra = await page.evaluate(() => window.dxr.scenes.rite.anchors());
+  await page.waitForTimeout(400);
+  await shot('05-rite-tiger');
+  await page.mouse.move(ra.porkX, ra.porkY);
+  await page.mouse.down();
+  await page.mouse.move(ra.mouthX, ra.mouthY, { steps: 14 });
+  await page.mouse.up();
+  await page.waitForFunction(() => window.dxr.scenes.rite.anchors().phase === 'beans', null, { timeout: 10000 });
+  for (let i = 0; i < 8; i++) {
+    await page.touchscreen.tap(ra.cx + (Math.random() * 60 - 30), ra.cy);
+    await page.waitForTimeout(100);
+  }
+  await shot('05-rite-beans');
+  await page.waitForFunction(() => window.dxr.scenes.rite.anchors().phase === 'noble', null, { timeout: 10000 });
+  for (let i = 0; i < 3; i++) {
+    await page.touchscreen.tap(ra.cx, ra.cy);
+    await page.waitForTimeout(450);
+  }
+  await page.waitForFunction(() => window.dxr.scenes.rite.anchors().phase === 'burn', null, { timeout: 10000 });
+  for (let i = 0; i < 12; i++) {
+    await page.touchscreen.tap(ra.cx, ra.cy + 20);
+    await page.waitForTimeout(90);
+  }
+  await shot('05-rite-burn');
+  await page.waitForSelector('#btn-rite-next', { state: 'visible', timeout: 12000 });
+  await shot('05-rite-done');
 
   console.log('blocks');
-  await page.tap('#btn-to-blocks');
+  await page.tap('#btn-rite-next');
   await page.waitForSelector('#screen-blocks.active');
   let casts = 0;
   for (; casts < 8; casts++) {

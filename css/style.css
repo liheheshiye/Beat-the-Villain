@@ -382,6 +382,31 @@ input[type="range"][hidden] { display: none; }
 .input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(231, 184, 90, 0.25); }
 
 /* ---------- slap counter ---------- */
+.chant {
+  margin: 0;
+  max-width: min(92vw, 420px);
+  padding: 8px 14px;
+  border-radius: 10px;
+  text-align: center;
+  font-family: var(--serif, "Songti SC", "Noto Serif SC", serif);
+  font-size: clamp(15px, 4.2vw, 18px);
+  font-weight: 700;
+  line-height: 1.35;
+  color: #ffd978;
+  background: rgba(21, 14, 23, 0.72);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+.chant.pulse { animation: guide-pulse 0.35s ease-out; }
+.chant[hidden] { display: none !important; }
+.btn--inline {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+}
 .hitbar { width: min(100%, 420px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .hitbar-count {
   font-family: var(--serif);
@@ -432,7 +457,58 @@ input[type="range"][hidden] { display: none; }
 }
 .result-sub { margin: 0; font-size: 16px; }
 .result-stats { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.result-invite { margin: 6px 0 0; font-size: 13px; color: var(--gold); }
 .result-actions { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+
+.incense {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+  color: rgba(231, 184, 90, 0.9);
+}
+
+.screen--plaza { gap: 12px; }
+.plaza-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--paper);
+}
+.plaza-compose {
+  width: min(100%, 420px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.plaza-list {
+  width: min(100%, 420px);
+  max-height: min(42vh, 360px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px 12px;
+}
+.plaza-post {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(231, 184, 90, 0.28);
+  background: rgba(246, 236, 220, 0.06);
+}
+.plaza-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.plaza-text {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  word-break: break-word;
+}
 
 /* ---------- modal / toast ---------- */
 .modal {

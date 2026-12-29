@@ -7,7 +7,7 @@ import { store } from './store.js';
 import { t } from './i18n.js';
 import { ui } from './ui.js';
 import { clamp } from './util.js';
-import { drawPaperFigure } from './gfx/draw.js';
+import { drawPaperFigure } from './gfx/draw.js?v=68';
 
 /** Big uploads are squeezed down to this many pixels on the long side before anything is drawn on a canvas. */
 const MAX_SOURCE = 1280;

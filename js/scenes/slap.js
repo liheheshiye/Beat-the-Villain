@@ -13,7 +13,8 @@ import { store } from '../store.js';
 import { t } from '../i18n.js';
 import { sfx } from '../audio.js';
 import { rand, clamp, lerp, easeInQuad, easeOutCubic, easeOutBack, buzz, buzzSlapImpact } from '../util.js';
-import { roundRect, drawCover, drawSlipper, makeStamp, drawPaperFigure, SERIF } from '../gfx/draw.js';
+import { roundRect, drawCover, drawSlipper, makeStamp, drawPaperFigure, SERIF } from '../gfx/draw.js?v=68';
+import { slipperSkin } from '../incense.js';
 
 const N = 9;                          // mesh is N x N torn quads
 const SLIPPER_RATIO = 0.42;           // slipper length relative to the paper side
@@ -273,6 +274,22 @@ export function createSlapScene(app) {
     pops.push({ x: sx, y: sy, n: hits, t: 0, rot: rand(-0.25, 0.25) });
     if (stage) banner = { key: 'slap.stage' + stage, t: 0 };
 
+    // Cycle classic slap chants as subtitles (folk lines, not stage banners).
+    const chantEl = document.getElementById('chant');
+    if (chantEl) {
+      if (stage === 4) {
+        chantEl.textContent = t('slap.chantDone');
+      } else if (!stage) {
+        chantEl.textContent = t('slap.chant' + ((hits - 1) % 10 + 1));
+      }
+      if (stage === 4 || !stage) {
+        chantEl.hidden = false;
+        chantEl.classList.remove('pulse');
+        void chantEl.offsetWidth;
+        chantEl.classList.add('pulse');
+      }
+    }
+
     app.ui.refreshHit(true);
     if (stage === 4) {
       done = true;
@@ -314,10 +331,19 @@ export function createSlapScene(app) {
     slip.lift = 1;
     app.ui.refreshHit(false);
     app.ui.setGuide('slap.guide');
-    app.ui.show('btn-to-blocks', false);
+    app.ui.show('btn-to-rite', false);
+    const chantEl = document.getElementById('chant');
+    if (chantEl) {
+      chantEl.hidden = true;
+      chantEl.textContent = '';
+    }
   }
 
-  function exit() { active = false; }
+  function exit() {
+    active = false;
+    const chantEl = document.getElementById('chant');
+    if (chantEl) chantEl.hidden = true;
+  }
 
   function pointerDown(x, y) {
     if (!active || done || swing) return;
@@ -399,7 +425,7 @@ export function createSlapScene(app) {
 
     if (done && !shownDone && time - doneAt > 0.9) {
       shownDone = true;
-      app.ui.show('btn-to-blocks', true);
+      app.ui.show('btn-to-rite', true);
     }
   }
 
@@ -512,7 +538,7 @@ export function createSlapScene(app) {
       ctx.fillRect(-30, -30, w + 60, h + 60);
     }
 
-    drawSlipper(ctx, slip.x, slip.y, rect.size * SLIPPER_RATIO, slip.rot, slip.lift);
+    drawSlipper(ctx, slip.x, slip.y, rect.size * SLIPPER_RATIO, slip.rot, slip.lift, slipperSkin());
 
     // stage banner (on top of everything)
     if (banner) {

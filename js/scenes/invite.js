@@ -1,12 +1,22 @@
 /**
- * Invite scene: tap three times to light three incense sticks, then the deity's seal appears.
+ * Invite scene: tap three times to light three incense sticks, then the deity appears.
  * Taps anywhere on the stage count, so it stays easy on small screens.
- * Guanyin prefers a lightweight CC0 3D scan; falls back to the 2D draw if WebGL/model fails.
+ * Props are original paper-effigy stickers, the same set as the rite steps.
+ * Set USE_3D_DEITY to true to bring back the CC0 3D scan instead of the sticker (then also put
+ * models/guanyin.glb, js/vendor/GLTFLoader.js, js/vendor/DRACOLoader.js and js/vendor/draco/*
+ * back into the sw.js precache list).
  */
 import { sfx } from '../audio.js';
 import { rand, clamp, easeOutBack, buzz } from '../util.js';
-import { drawAltar, drawDeity, SERIF } from '../gfx/draw.js';
-import { createDeity3d } from './deity3d.js';
+import {
+  drawAltar,
+  drawDeityHalo,
+  drawInviteDeity,
+  drawInviteCenser,
+  drawInviteStick
+} from '../gfx/draw.js?v=68';
+
+const USE_3D_DEITY = false;
 
 export function createInviteScene(app) {
   let active = false;
@@ -16,8 +26,19 @@ export function createInviteScene(app) {
   let summonT = 0;
   let summoned = false;
   let smoke = [];
+  let deity3d = null;
   const sticks = [0, 1, 2].map(function () { return { lit: false, t: 0 }; });
-  const deity3d = createDeity3d();
+
+  if (USE_3D_DEITY) {
+    import('./deity3d.js').then(function (m) {
+      deity3d = m.createDeity3d();
+      if (active) {
+        deity3d.setLit(lit / 3);
+        deity3d.setSummoned(summoned);
+        deity3d.setVisible(true);
+      }
+    }).catch(function () { deity3d = null; });
+  }
 
   function layout(w, h) {
     const top = 118;                 // below the guide line
@@ -40,14 +61,16 @@ export function createInviteScene(app) {
     sticks.forEach(function (s) { s.lit = false; s.t = 0; });
     app.ui.show('btn-invite-start', false);
     app.ui.setGuide('invite.guide1', { n: 0 });
-    deity3d.setLit(0);
-    deity3d.setSummoned(false);
-    deity3d.setVisible(true);
+    if (deity3d) {
+      deity3d.setLit(0);
+      deity3d.setSummoned(false);
+      deity3d.setVisible(true);
+    }
   }
 
   function exit() {
     active = false;
-    deity3d.setVisible(false);
+    if (deity3d) deity3d.setVisible(false);
   }
 
   function summon() {
@@ -57,7 +80,7 @@ export function createInviteScene(app) {
     buzz([30, 40, 30]);
     app.ui.setGuide('invite.guide3');
     app.ui.show('btn-invite-start', true);
-    deity3d.setSummoned(true);
+    if (deity3d) deity3d.setSummoned(true);
   }
 
   function pointerDown() {
@@ -95,105 +118,26 @@ export function createInviteScene(app) {
       p.r += 9 * dt;
     }
     if (smoke.length && smoke[0].life > smoke[0].max) smoke = smoke.filter(function (p) { return p.life < p.max; });
-    deity3d.setLit(lit / 3);
-    deity3d.update(dt);
-  }
-
-  function drawBurner(ctx, cx, baseY, bw) {
-    const bh = bw * 0.46;
-    const rimY = baseY - bh;
-    const ry = bw * 0.13;
-
-    // legs
-    ctx.fillStyle = '#5c3a1c';
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(cx + s * bw * 0.27, baseY + 2, bw * 0.07, bw * 0.045, 0, 0, Math.PI * 2);
-      ctx.fill();
+    if (deity3d) {
+      deity3d.setLit(lit / 3);
+      deity3d.update(dt);
     }
-
-    // bowl
-    ctx.beginPath();
-    ctx.moveTo(cx - bw / 2, rimY);
-    ctx.bezierCurveTo(cx - bw / 2, rimY + bh * 0.9, cx - bw * 0.36, baseY, cx - bw * 0.2, baseY);
-    ctx.lineTo(cx + bw * 0.2, baseY);
-    ctx.bezierCurveTo(cx + bw * 0.36, baseY, cx + bw / 2, rimY + bh * 0.9, cx + bw / 2, rimY);
-    ctx.closePath();
-    const g = ctx.createLinearGradient(cx - bw / 2, 0, cx + bw / 2, 0);
-    g.addColorStop(0, '#7a4e24');
-    g.addColorStop(0.45, '#dcae62');
-    g.addColorStop(1, '#7a4e24');
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.strokeStyle = '#4a2c12';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // band
-    ctx.strokeStyle = 'rgba(74,44,18,0.55)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx - bw * 0.44, rimY + bh * 0.42);
-    ctx.quadraticCurveTo(cx, rimY + bh * 0.62, cx + bw * 0.44, rimY + bh * 0.42);
-    ctx.stroke();
-
-    // rim + ash
-    ctx.fillStyle = '#c9954a';
-    ctx.beginPath();
-    ctx.ellipse(cx, rimY, bw / 2, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#4a2c12';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#8d857c';
-    ctx.beginPath();
-    ctx.ellipse(cx, rimY + 1, bw * 0.42, ry * 0.74, 0, 0, Math.PI * 2);
-    ctx.fill();
-    return rimY;
-  }
-
-  function drawHalo(ctx, L) {
-    const use3d = deity3d.available();
-    const appear = summoned ? easeOutBack(clamp(summonT / 0.45, 0, 1)) : 0;
-    const pulse = summoned ? 1 + Math.sin(time * 2.2) * 0.03 : 1;
-    const r = L.haloR;
-
-    if (!summoned) {
-      if (!use3d) drawDeity(ctx, L.cx, L.haloY, r, lit / 3 * 0.35);
-      return;
-    }
-
-    ctx.save();
-    ctx.translate(L.cx, L.haloY);
-    ctx.scale(appear * pulse, appear * pulse);
-
-    // rays once the deity has arrived (2D ornament around the 3D statue)
-    ctx.save();
-    ctx.rotate(time * 0.25);
-    ctx.strokeStyle = 'rgba(231,184,90,0.55)';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(Math.PI / 6);
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 1.25);
-      ctx.lineTo(0, -r * 1.46);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    if (!use3d) drawDeity(ctx, 0, 0, r, 1);
-
-    ctx.restore();
   }
 
   function draw(ctx, w, h) {
     const L = layout(w, h);
-    deity3d.place(L.cx, L.haloY, Math.min(w * 0.78, h * 0.46, 380));
+    const size = Math.min(L.haloR * 5.2, w * 0.58, 300);
+    if (deity3d) deity3d.place(L.cx, L.haloY, size);
+    // Paper-cut halo behind the deity: dim while the incense is being lit, full once the deity arrives.
+    drawDeityHalo(ctx, L.cx, L.haloY - size * 0.06, size * 0.5, summoned ? 1 : (lit / 3) * 0.45, time);
+    if (summoned && !deity3d) {
+      drawInviteDeity(ctx, L.cx, L.haloY + size * 0.4, size * 1.05, easeOutBack(clamp(summonT / 0.45, 0, 1)));
+    }
     drawAltar(ctx, w, h, L.groundY);
 
+    const censerW = L.bw * 0.8;
     const baseY = L.groundY + L.bw * 0.26;
-    const rimY = drawBurner(ctx, L.cx, baseY, L.bw);
+    const rimY = drawInviteCenser(ctx, L.cx, baseY, censerW);
 
     // "tap the burner" hint: a ring that keeps spreading from the rim while sticks are still missing
     if (!summoned && lit < 3) {
@@ -201,7 +145,7 @@ export function createInviteScene(app) {
       ctx.strokeStyle = 'rgba(231,184,90,' + (0.8 * (1 - k)).toFixed(3) + ')';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(L.cx, rimY, L.bw * (0.55 + k * 0.55), L.bw * (0.18 + k * 0.2), 0, 0, Math.PI * 2);
+      ctx.ellipse(L.cx, rimY, censerW * (0.55 + k * 0.55), censerW * (0.18 + k * 0.2), 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -209,17 +153,11 @@ export function createInviteScene(app) {
     const stickLen = L.bw * 0.62;
     sticks.forEach(function (s, i) {
       const k = i - 1;
-      const x0 = L.cx + k * L.bw * 0.16;
+      const x0 = L.cx + k * censerW * 0.2;
       const x1 = x0 + k * 5;
-      const y0 = rimY - 2;
+      const y0 = rimY + 2;
       const y1 = y0 - stickLen * (1 - k * 0.08);
-      ctx.strokeStyle = '#6b2f22';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
+      drawInviteStick(ctx, x0, y0, x1, y1);
 
       if (s.lit) {
         const grow = clamp(s.t / 0.3, 0, 1);
@@ -245,16 +183,15 @@ export function createInviteScene(app) {
           ctx.fill();
         }
         ctx.globalAlpha = 1;
-      } else {
-        ctx.fillStyle = '#3a2318';
-        ctx.beginPath();
-        ctx.arc(x1, y1, 3, 0, Math.PI * 2);
-        ctx.fill();
       }
     });
-
-    drawHalo(ctx, L);
   }
 
-  return { enter: enter, exit: exit, update: update, draw: draw, pointerDown: pointerDown };
+  return {
+    enter: enter,
+    exit: exit,
+    update: update,
+    draw: draw,
+    pointerDown: pointerDown
+  };
 }

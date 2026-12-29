@@ -9,7 +9,7 @@
 import { store } from '../store.js';
 import { sfx } from '../audio.js';
 import { rand, clamp, lerp, easeOutQuad, buzz } from '../util.js';
-import { drawAltar, drawBlock } from '../gfx/draw.js';
+import { drawAltar, drawBlock } from '../gfx/draw.js?v=68';
 
 const FLY = 1.7;       // seconds of the scripted throw
 const CLACK_AT = [0.6, 0.8, 0.93];   // moments the blocks hit the table

@@ -12,17 +12,21 @@
  * memory for the UI. The access token stays in memory too and is never stored
  * or shown; a backend must verify it with the Platform API /me endpoint.
  *
- * Payments stay gated. Approving and completing a payment needs that backend
- * and the server API key. This module never calls Pi.createPayment and never
- * grants rounds.
+ * Paid rounds: 1 Pi buys 3 rounds. The page calls Pi.createPayment only after
+ * sign-in inside Pi Browser / Sandbox. The Netlify function approves and
+ * completes the payment with the server API key, then tells this page how
+ * many rounds to add. This file never sees the API key and never adds rounds
+ * by itself.
  */
 
 export const PI_CONFIG = {
   sandbox: true,
-  /** Price of one extra round, in Pi. Not charged until a backend exists. */
-  extraRoundPrice: 1,
-  /** Memo shown in the Pi wallet once payments are wired. */
-  memo: 'Beat the Villain - extra round'
+  /** User-to-app price for one pack, in Pi. */
+  packPrice: 1,
+  /** Rounds granted only after the backend completes that payment. */
+  packRounds: 3,
+  /** Must match the memo checked by netlify/functions/pi-payment.mjs. */
+  memo: 'Beat the Villain - 3 rounds'
 };
 
 const SCOPES = ['username', 'payments'];
@@ -198,13 +202,108 @@ export function piSession() {
 }
 
 /**
- * Paid rounds are not sold from the static page.
- * A backend must create, approve, and complete the payment, then grant quota.
+ * Access token for same-origin backend calls only. Do not render or persist.
+ * Returns null when signed out.
+ */
+export function piBackendToken() {
+  return typeof accessToken === 'string' && accessToken.length > 0 ? accessToken : null;
+}
+
+/** Claim incense A2U payout (0.01 Test Pi) after gold skin unlock. */
+export function piIncensePayout() {
+  const token = piBackendToken();
+  if (!token) return Promise.resolve(fail('NOT_SIGNED_IN'));
+  return fetch('/api/pi-payout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'incense', accessToken: token })
+  }).then(function (res) {
+    return res.json().catch(function () {
+      return { ok: false, code: 'BAD_RESPONSE' };
+    });
+  }).then(function (data) {
+    if (!data || !data.ok) return fail((data && data.code) || 'PAYOUT_FAILED');
+    return { ok: true, already: !!data.already, amount: data.amount || '0.01' };
+  }).catch(function (err) {
+    return fail('PAYOUT_FAILED', err);
+  });
+}
+
+function postPayment(action, fields) {
+  return fetch('/api/pi-payment', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: action,
+      paymentId: fields.paymentId,
+      txid: fields.txid || '',
+      accessToken: accessToken
+    })
+  }).then(function (res) {
+    return res.json().catch(function () {
+      return { ok: false, code: 'BAD_RESPONSE' };
+    });
+  });
+}
+
+/**
+ * Buy one pack (1 Pi → 3 rounds) after the server completes the payment.
+ * Resolves with { ok, rounds } or { ok: false, code }. Does not touch quota.
  */
 export function piPayment() {
-  return Promise.resolve({
-    ok: false,
-    code: 'BACKEND_REQUIRED',
-    message: 'Payment approve/complete needs a backend. No rounds granted.'
+  const Pi = piGlobal();
+  if (!Pi || typeof Pi.createPayment !== 'function') return Promise.resolve(fail('SDK_UNAVAILABLE'));
+  if (!piHostPresent()) return Promise.resolve(fail('NOT_IN_PI_BROWSER'));
+  if (!accessToken || !user) return Promise.resolve(fail('NOT_SIGNED_IN'));
+
+  if (incompletePayment && incompletePayment.identifier && incompletePayment.txid) {
+    const pending = incompletePayment;
+    return postPayment('complete', { paymentId: pending.identifier, txid: pending.txid }).then(function (data) {
+      if (!data || !data.ok) return fail((data && data.code) || 'COMPLETE_FAILED');
+      incompletePayment = null;
+      return { ok: true, rounds: data.rounds | 0, already: !!data.already };
+    }).catch(function (err) {
+      return fail('COMPLETE_FAILED', err);
+    });
+  }
+
+  return new Promise(function (resolve) {
+    let settled = false;
+    const timer = setTimeout(function () { done(fail('PAY_FAILED')); }, 90000);
+    function done(value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    }
+    try {
+      Pi.createPayment({
+        amount: PI_CONFIG.packPrice,
+        memo: PI_CONFIG.memo,
+        metadata: { product: 'rounds3' }
+      }, {
+        onReadyForServerApproval: function (paymentId) {
+          postPayment('approve', { paymentId: paymentId }).then(function (data) {
+            if (!data || !data.ok) done(fail((data && data.code) || 'APPROVE_FAILED'));
+          }).catch(function (err) {
+            done(fail('APPROVE_FAILED', err));
+          });
+        },
+        onReadyForServerCompletion: function (paymentId, txid) {
+          postPayment('complete', { paymentId: paymentId, txid: txid }).then(function (data) {
+            if (!data || !data.ok) done(fail((data && data.code) || 'COMPLETE_FAILED'));
+            else done({ ok: true, rounds: data.rounds | 0, already: !!data.already });
+          }).catch(function (err) {
+            done(fail('COMPLETE_FAILED', err));
+          });
+        },
+        onCancel: function () { done(fail('PAY_CANCELLED')); },
+        onError: function (err) { done(fail('PAY_FAILED', err)); }
+      });
+    } catch (err) {
+      done(fail('PAY_FAILED', err));
+    }
   });
 }

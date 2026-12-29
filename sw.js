@@ -1,6 +1,6 @@
 /* Offline service worker: precache every asset, serve cache-first.
    Bump VERSION whenever files change so phones pick up the new build. */
-const VERSION = 'dxr-v24';
+const VERSION = 'dxr-v68';
 const ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,10 @@ const ASSETS = [
   './js/pwa.js',
   './js/photo.js',
   './js/util.js',
+  './js/incense.js',
+  './js/invite.js',
+  './js/share-card.js',
+  './js/plaza.js',
   './js/gfx/canvas.js',
   './js/gfx/fonts.js',
   './js/gfx/background.js',
@@ -24,17 +28,29 @@ const ASSETS = [
   './js/scenes/voxel-world.js',
   './js/scenes/voxel-actors.js',
   './js/vendor/three.module.min.js',
-  './js/vendor/GLTFLoader.js',
-  './js/vendor/DRACOLoader.js',
   './js/vendor/BufferGeometryUtils.js',
-  './js/vendor/draco/draco_wasm_wrapper.js',
-  './js/vendor/draco/draco_decoder.js',
-  './js/vendor/draco/draco_decoder.wasm',
   './js/scenes/invite.js',
-  './js/scenes/deity3d.js',
   './js/scenes/slap.js',
+  './js/scenes/rite.js',
   './js/scenes/blocks.js',
-  './models/guanyin.glb',
+  './assets/sprite-tiger.webp',
+  './assets/sprite-pork.webp',
+  './assets/sprite-bowl.webp',
+  './assets/sprite-mung.webp',
+  './assets/sprite-sesame.webp',
+  './assets/sprite-burner.webp',
+  './assets/sprite-joss.webp',
+  './assets/sprite-yuanbao.webp',
+  './assets/sprite-halo.webp',
+  './assets/sprite-guanyin.webp',
+  './assets/sprite-censer.webp',
+  './assets/sprite-stick.webp',
+  './assets/sprite-scrap.webp',
+  './assets/sprite-flame-a.webp',
+  './assets/sprite-flame-b.webp',
+  './assets/sprite-flame-c.webp',
+  './assets/sprite-smoke-a.webp',
+  './assets/sprite-smoke-b.webp',
   './i18n/en.json',
   './i18n/zh-Hans.json',
   './i18n/zh-Hant.json',
@@ -48,7 +64,15 @@ const ASSETS = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(VERSION)
-      .then(function (cache) { return cache.addAll(ASSETS); })
+      .then(function (cache) {
+        // Bypass HTTP cache so a VERSION bump always picks up freshly edited files.
+        return Promise.all(ASSETS.map(function (url) {
+          return fetch(url, { cache: 'reload' }).then(function (res) {
+            if (!res || !res.ok) throw new Error('Failed to precache ' + url);
+            return cache.put(url, res);
+          });
+        }));
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
@@ -68,10 +92,23 @@ self.addEventListener('fetch', function (event) {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf('/api/') !== -1 || url.pathname.indexOf('/.netlify/') !== -1) return;
 
   event.respondWith((async function () {
     const cache = await caches.open(VERSION);
-    const cached = await cache.match(req, { ignoreSearch: true });
+    const isCode = /\.(js|css)(\?|$)/.test(url.pathname + url.search);
+    if (isCode) {
+      try {
+        const res = await fetch(req, { cache: 'no-store' });
+        if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
+        return res;
+      } catch (err) {
+        const cached = await cache.match(req) || await cache.match(req, { ignoreSearch: true });
+        if (cached) return cached;
+        throw err;
+      }
+    }
+    const cached = await cache.match(req) || await cache.match(req, { ignoreSearch: true });
     if (cached) return cached;
     try {
       const res = await fetch(req);

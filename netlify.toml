@@ -1,0 +1,25 @@
+[build]
+  command = "npm install --omit=dev"
+  publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/pi-payment"
+  to = "/.netlify/functions/pi-payment"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/plaza"
+  to = "/.netlify/functions/plaza"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/pi-payout"
+  to = "/.netlify/functions/pi-payout"
+  status = 200
+  force = true

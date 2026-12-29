@@ -42,11 +42,19 @@ Do not trust `uid` / `username` from the page. Send the access token to your own
 
 That call confirms the token and the user. A tampered client can lie about the username; `/me` cannot.
 
-Payments are not implemented here. `piPayment()` returns `{ ok: false, code: 'BACKEND_REQUIRED' }` and does not call `Pi.createPayment`, so the wallet is not asked to pay and no rounds are added. When you add a backend, keep the Server API Key there and:
+Paid rounds are 1 Pi for 3 rounds. After Pi sign-in, `piPayment()` calls `Pi.createPayment`. The Netlify function `netlify/functions/pi-payment.mjs` (public path `/api/pi-payment`) checks `GET /me`, then:
 
-- create the user-to-app payment with `Pi.createPayment` only after the server is ready to approve it
 - `POST /payments/{payment_id}/approve` with `Authorization: Key <Server API Key>`
 - `POST /payments/{payment_id}/complete` with the same key and the blockchain `txid`
-- grant rounds only after that complete call succeeds
+- grants 3 rounds only when the memo is `Beat the Villain - 3 rounds`, the amount is 1, and the payer matches `/me`
 
-`onIncompletePaymentFound` only records that an unfinished payment exists and tells the player. It does not approve, complete, or add rounds. An unfinished payment has to be completed by the backend before a new one can start.
+The page adds rounds only from that response. Put the Staging app’s Server API Key in Netlify as `PI_NETWORK_API_KEY`. Do not commit it, and do not put the wallet private key on the server. This flow is user-to-app only.
+
+`onIncompletePaymentFound` records an unfinished payment. The next tap on the pay button sends that payment id and txid to the same complete endpoint. A new payment is not started while one is unfinished.
+
+## Daily incense, plaza, invite, A2U
+
+- Daily incense is local: +1 round per calendar day; 3-day streak unlocks the gold slipper.
+- After the gold slipper unlock, **Claim incense Pi** calls `/api/pi-payout` (app-to-user 0.01 Pi). That needs `PI_WALLET_SEED` in Netlify in addition to `PI_NETWORK_API_KEY`. Never commit the seed.
+- Result cards share an invite link (`?ref=CODE`). The invited user gets +1 round once after finishing a ritual while signed in. The inviter claims pending rewards on the next Pi login (`claim-reward` on `/api/plaza`).
+- Stress plaza posts/cheers live in `/api/plaza` (Netlify Blobs). Posting and cheering need Pi sign-in.

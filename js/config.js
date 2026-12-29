@@ -13,12 +13,18 @@ export const FREE_ROUNDS = 5;
 export const PAPER_PX = 720;
 
 /** Ritual steps shown in the progress bar. */
-export const STEPS = ['photo', 'name', 'invite', 'slap', 'blocks'];
+export const STEPS = ['photo', 'name', 'invite', 'slap', 'rite', 'blocks'];
 
 /** localStorage keys. Nothing else is persisted. */
 export const STORAGE_KEYS = {
   lang: 'dxr.lang',
   name: 'dxr.name',
   quota: 'dxr.quota',
-  sound: 'dxr.sound'
+  sound: 'dxr.sound',
+  incenseDay: 'dxr.incenseDay',
+  incenseStreak: 'dxr.incenseStreak',
+  incensePayout: 'dxr.incensePayout',
+  skin: 'dxr.skin',
+  inviteCode: 'dxr.invite',
+  pendingRef: 'dxr.ref'
 };

@@ -1,0 +1,9 @@
+{
+  "name": "beat-the-villain",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "stellar-sdk": "^13.3.0"
+  }
+}

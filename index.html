@@ -27,7 +27,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
     <ol class="steps" id="steps" hidden>
-      <li></li><li></li><li></li><li></li><li></li>
+      <li></li><li></li><li></li><li></li><li></li><li></li>
     </ol>
     <div class="topbar-actions">
       <button class="icon-btn" id="btn-lang" type="button" data-i18n-aria="common.lang" aria-label="Language">
@@ -56,13 +56,23 @@
     </div>
     <div class="home-foot">
       <p class="quota" id="quota"></p>
+      <p class="incense" id="incense-line"></p>
       <button class="btn btn--primary" id="btn-start" type="button" data-i18n="intro.walk"></button>
       <button class="btn btn--link" id="btn-skip-intro" type="button" data-i18n="intro.skip"></button>
+      <div class="row">
+        <button class="btn btn--ghost btn--small" id="btn-incense" type="button" data-i18n="incense.claim"></button>
+        <button class="btn btn--ghost btn--small" id="btn-plaza" type="button" data-i18n="plaza.open"></button>
+      </div>
       <div class="row">
         <button class="btn btn--ghost btn--small" id="btn-pi-login" type="button">Pi Login</button>
         <button class="btn btn--ghost btn--small" id="btn-pi-pay" type="button" data-i18n="home.piPay"></button>
       </div>
       <button class="btn btn--link" id="btn-dev-reset" type="button" data-i18n="dev.reset" hidden></button>
+      <p class="fineprint">
+        <button class="btn btn--link btn--inline" id="btn-about" type="button" data-i18n="home.about"></button>
+        <span aria-hidden="true"> · </span>
+        <button class="btn btn--link btn--inline" id="btn-privacy" type="button" data-i18n="home.privacyLink"></button>
+      </p>
       <p class="fineprint" data-i18n="home.privacy"></p>
       <p class="fineprint fineprint--tap" id="disclaimer-tap" data-i18n="app.disclaimer"></p>
     </div>
@@ -119,10 +129,16 @@
         <i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i>
       </div>
     </div>
-    <button class="btn btn--primary" id="btn-to-blocks" type="button" data-i18n="slap.next" hidden></button>
+    <p class="chant" id="chant" hidden aria-live="polite"></p>
+    <button class="btn btn--primary" id="btn-to-rite" type="button" data-i18n="slap.next" hidden></button>
   </section>
 
-  <!-- 5. Divination blocks -->
+  <!-- 5. Offerings / resolve (tiger → beans → noble → burn) -->
+  <section class="screen screen--scene" id="screen-rite" data-screen="rite">
+    <button class="btn btn--primary" id="btn-rite-next" type="button" data-i18n="rite.next" hidden></button>
+  </section>
+
+  <!-- 6. Divination blocks -->
   <section class="screen screen--scene" id="screen-blocks" data-screen="blocks">
     <button class="btn btn--primary" id="btn-throw" type="button" data-i18n="blocks.throw"></button>
   </section>
@@ -134,12 +150,26 @@
       <h2 class="result-title" data-i18n="result.title"></h2>
       <p class="result-sub" data-i18n="result.sub"></p>
       <p class="result-stats" id="result-stats"></p>
+      <p class="result-invite" id="result-invite"></p>
     </div>
     <div class="result-actions">
-      <button class="btn btn--primary" id="btn-again" type="button" data-i18n="common.again"></button>
+      <button class="btn btn--primary" id="btn-share" type="button" data-i18n="share.button"></button>
+      <button class="btn btn--ghost" id="btn-again" type="button" data-i18n="common.again"></button>
       <button class="btn btn--ghost" id="btn-result-pay" type="button" data-i18n="home.piPay"></button>
       <button class="btn btn--link" id="btn-result-home" type="button" data-i18n="common.home"></button>
     </div>
+  </section>
+
+  <!-- Plaza -->
+  <section class="screen screen--center screen--plaza" id="screen-plaza" data-screen="plaza">
+    <h2 class="plaza-title" data-i18n="plaza.title"></h2>
+    <p class="hint" data-i18n="plaza.hint"></p>
+    <div class="plaza-compose">
+      <input class="input" id="plaza-input" type="text" maxlength="40" autocomplete="off" data-i18n-placeholder="plaza.placeholder">
+      <button class="btn btn--primary" id="btn-plaza-post" type="button" data-i18n="plaza.post"></button>
+    </div>
+    <div class="plaza-list" id="plaza-list"></div>
+    <button class="btn btn--link" id="btn-plaza-home" type="button" data-i18n="common.home"></button>
   </section>
 
   <div class="modal" id="modal" hidden>
@@ -154,6 +184,6 @@
 
   <noscript><p style="position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center">This ritual needs JavaScript. / 需要启用 JavaScript。</p></noscript>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=65"></script>
 </body>
 </html>

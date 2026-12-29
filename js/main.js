@@ -1,6 +1,6 @@
 /**
  * App bootstrap and step controller.
- * Flow: home (street) -> walk -> photo -> name -> invite -> slap -> blocks -> result -> home
+ * Flow: home -> walk -> photo -> name -> invite -> slap -> rite -> blocks -> result -> home
  * The opening walk can be skipped: it goes straight from home to photo.
  */
 import { STEPS } from './config.js';
@@ -10,13 +10,19 @@ import { unlockAudio, setMuted, sfx } from './audio.js';
 import { ui } from './ui.js';
 import { setupCanvas } from './gfx/canvas.js';
 import { createBackground } from './gfx/background.js';
-import { createIntroScene } from './scenes/intro3d.js';
-import { createInviteScene } from './scenes/invite.js';
-import { createSlapScene } from './scenes/slap.js';
-import { createBlocksScene } from './scenes/blocks.js';
-import { initPhotoStage } from './photo.js';
-import { piInit, piLogin, piLogout, piPayment, getPiUser, onIncompletePayment, piSession } from './pi.js';
+import { createIntroScene } from './scenes/intro3d.js?v=34';
+import { createInviteScene } from './scenes/invite.js?v=47';
+import { createSlapScene } from './scenes/slap.js?v=34';
+import { createRiteScene } from './scenes/rite.js?v=68';
+import { createBlocksScene } from './scenes/blocks.js?v=34';
+import { riteSpritesReady, inviteSpritesReady } from './gfx/draw.js?v=68';
+import { initPhotoStage } from './photo.js?v=34';
+import { piInit, piLogin, piLogout, piPayment, piIncensePayout, piBackendToken, getPiUser, onIncompletePayment, piSession } from './pi.js';
 import { registerServiceWorker } from './pwa.js';
+import { incenseStatus, claimIncense, markIncensePayoutClaimed } from './incense.js';
+import { captureInviteFromUrl, myInviteCode, pendingRef, clearPendingRef } from './invite.js';
+import { shareResultCard } from './share-card.js';
+import { loadPlaza, postPlaza, cheerPlaza, registerInvite, claimInvite } from './plaza.js';
 
 function $(sel) { return document.querySelector(sel); }
 
@@ -78,6 +84,9 @@ function go(step, opts) {
     ui.setGuide('blocks.guide');
   } else if (step === 'result') {
     refreshResult();
+    maybeClaimInvite();
+  } else if (step === 'plaza') {
+    refreshPlaza();
   }
 
   if (scene && !keepScene) scene.enter();
@@ -91,10 +100,26 @@ function refreshHome() {
   const el = $('#quota');
   el.textContent = q > 0 ? t('home.quota', { n: q }) : t('home.quotaZero');
   el.classList.toggle('is-zero', q <= 0);
+  const incense = incenseStatus();
+  const line = $('#incense-line');
+  if (line) {
+    line.textContent = incense.claimed
+      ? t('incense.done', { n: incense.streak })
+      : t('incense.ready', { n: Math.max(1, incense.streak + 1) });
+  }
+  const btn = $('#btn-incense');
+  if (btn) {
+    btn.disabled = !incense.canClaim && !incense.canPayout;
+    btn.textContent = incense.canPayout && !incense.canClaim
+      ? t('incense.payout')
+      : (incense.canClaim ? t('incense.claim') : t('incense.claimed'));
+  }
 }
 
 function refreshResult() {
   $('#result-stats').textContent = t('result.stats', { hits: store.hits, throws: store.throws });
+  const inviteEl = $('#result-invite');
+  if (inviteEl) inviteEl.textContent = t('share.inviteLabel') + ' ' + myInviteCode();
 }
 
 /** Latin titles are long: shrink the home title until it fits on one line. */
@@ -154,7 +179,23 @@ function showLangModal() {
   });
 }
 
-/* ---------- Pi sign-in (payments stay gated) ---------- */
+function showAboutModal() {
+  ui.modal({
+    title: t('about.title'),
+    body: [t('about.p1'), t('about.p2'), t('about.p3')],
+    actions: [{ label: t('common.close') }]
+  });
+}
+
+function showPrivacyModal() {
+  ui.modal({
+    title: t('privacy.title'),
+    body: [t('privacy.p1'), t('privacy.p2'), t('privacy.p3')],
+    actions: [{ label: t('common.close') }]
+  });
+}
+
+/* ---------- Pi sign-in and paid rounds (1 Pi → 3 rounds) ---------- */
 
 let piBusy = false;
 
@@ -196,6 +237,7 @@ async function onPiLogin() {
     refreshPiButton();
     if (result.ok && result.user) {
       const name = result.user.username || result.user.uid || 'Pi';
+      syncInviteCode();
       ui.modal({
         title: t('pi.loggedInTitle'),
         body: [t('pi.loggedInBody', { username: name })],
@@ -214,13 +256,189 @@ async function onPiLogin() {
   }
 }
 
+function piPayMessage(code) {
+  if (code === 'NOT_SIGNED_IN') return 'pi.payNeedLogin';
+  if (code === 'NOT_IN_PI_BROWSER' || code === 'SDK_UNAVAILABLE') return 'pi.unavailable';
+  if (code === 'PAY_CANCELLED') return 'pi.payCancelled';
+  if (code === 'SERVER_MISCONFIGURED') return 'pi.payBlocked';
+  return 'pi.payFailed';
+}
+
 async function onPiPay() {
-  await piPayment();
-  ui.modal({
-    title: t('pi.payTitle'),
-    body: [t('pi.payBlocked'), t('pi.payDesc')],
-    actions: [{ label: t('common.close') }]
+  if (piBusy) return;
+  if (!getPiUser()) {
+    ui.modal({
+      title: t('pi.payTitle'),
+      body: [t('pi.payNeedLogin'), t('pi.payDesc')],
+      actions: [{ label: t('common.close') }]
+    });
+    return;
+  }
+  piBusy = true;
+  try {
+    const result = await piPayment();
+    if (result.ok) {
+      if (result.rounds > 0) store.addQuota(result.rounds);
+      refreshHome();
+      ui.toast(result.rounds > 0 ? t('pi.payOk', { n: result.rounds }) : t('pi.payAlready'));
+      return;
+    }
+    ui.modal({
+      title: t('pi.payTitle'),
+      body: [t(piPayMessage(result.code))],
+      actions: [{ label: t('common.close') }]
+    });
+  } finally {
+    piBusy = false;
+  }
+}
+
+async function onIncense() {
+  const st = incenseStatus();
+  if (st.canClaim) {
+    const r = claimIncense();
+    refreshHome();
+    if (r.ok) {
+      ui.toast(r.skinUnlocked ? t('incense.skin') : t('incense.ok', { n: r.streak }));
+    }
+    return;
+  }
+  if (!st.canPayout) return;
+  if (!getPiUser()) {
+    ui.modal({
+      title: t('incense.payoutTitle'),
+      body: [t('pi.payNeedLogin')],
+      actions: [{ label: t('common.close') }]
+    });
+    return;
+  }
+  if (piBusy) return;
+  piBusy = true;
+  try {
+    const result = await piIncensePayout();
+    if (result.ok) {
+      markIncensePayoutClaimed();
+      refreshHome();
+      ui.toast(result.already ? t('incense.payoutAlready') : t('incense.payoutOk', { n: result.amount }));
+      return;
+    }
+    ui.modal({
+      title: t('incense.payoutTitle'),
+      body: [t(result.code === 'PAYOUT_UNCONFIGURED' ? 'incense.payoutBlocked' : 'incense.payoutFailed')],
+      actions: [{ label: t('common.close') }]
+    });
+  } finally {
+    piBusy = false;
+  }
+}
+
+async function onShareResult() {
+  const result = await shareResultCard({ hits: store.hits, throws: store.throws });
+  if (result.ok) ui.toast(result.mode === 'share' ? t('share.ok') : t('share.saved'));
+  else if (result.code !== 'CANCELLED') ui.toast(t('share.fail'));
+}
+
+async function syncInviteCode() {
+  const token = piBackendToken();
+  if (!token) return;
+  try { await registerInvite(myInviteCode(), token); } catch (e) { /* ignore */ }
+  try {
+    const reward = await fetch('/api/plaza', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'claim-reward', accessToken: token })
+    }).then(function (res) { return res.json(); });
+    if (reward && reward.ok && (reward.rounds | 0) > 0) {
+      store.addQuota(reward.rounds | 0);
+      refreshHome();
+      ui.toast(t('share.reward', { n: reward.rounds | 0 }));
+    }
+  } catch (e) { /* ignore */ }
+}
+
+async function maybeClaimInvite() {
+  const ref = pendingRef();
+  const token = piBackendToken();
+  if (!ref || !token) return;
+  try {
+    const data = await claimInvite(ref, token);
+    if (data && data.ok) {
+      clearPendingRef();
+      if ((data.rounds | 0) > 0) {
+        store.addQuota(data.rounds | 0);
+        refreshHome();
+        ui.toast(t('share.inviteBonus', { n: data.rounds | 0 }));
+      }
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function renderPlazaPosts(posts) {
+  const list = $('#plaza-list');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!posts.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = t('plaza.empty');
+    list.appendChild(empty);
+    return;
+  }
+  posts.forEach(function (post) {
+    const row = document.createElement('article');
+    row.className = 'plaza-post';
+    const meta = document.createElement('div');
+    meta.className = 'plaza-meta';
+    meta.textContent = (post.name || '…') + ' · ' + t('plaza.cheers', { n: post.cheers | 0 });
+    const body = document.createElement('p');
+    body.className = 'plaza-text';
+    body.textContent = post.text || '';
+    const cheer = document.createElement('button');
+    cheer.type = 'button';
+    cheer.className = 'btn btn--link btn--inline';
+    cheer.textContent = t('plaza.cheer');
+    cheer.addEventListener('click', async function () {
+      const token = piBackendToken();
+      if (!token) {
+        ui.toast(t('pi.payNeedLogin'));
+        return;
+      }
+      const data = await cheerPlaza(post.id, token);
+      if (data && data.ok) {
+        meta.textContent = (post.name || '…') + ' · ' + t('plaza.cheers', { n: data.cheers != null ? data.cheers : ((post.cheers | 0) + 1) });
+        ui.toast(data.already ? t('plaza.cheerAlready') : t('plaza.cheerOk'));
+      } else ui.toast(t('plaza.fail'));
+    });
+    row.appendChild(meta);
+    row.appendChild(body);
+    row.appendChild(cheer);
+    list.appendChild(row);
   });
+}
+
+async function refreshPlaza() {
+  ui.setGuide('');
+  const data = await loadPlaza();
+  renderPlazaPosts(data.posts || []);
+  if (!data.ok) ui.toast(t('plaza.fail'));
+}
+
+async function onPlazaPost() {
+  const token = piBackendToken();
+  if (!token) {
+    ui.toast(t('pi.payNeedLogin'));
+    return;
+  }
+  const input = $('#plaza-input');
+  const text = input ? input.value : '';
+  const data = await postPlaza(text, token);
+  if (data && data.ok) {
+    if (input) input.value = '';
+    ui.toast(t('plaza.posted'));
+    refreshPlaza();
+  } else if (data && data.code === 'RATE') ui.toast(t('plaza.rate'));
+  else ui.toast(t('plaza.fail'));
 }
 
 /* ---------- sound / fullscreen ---------- */
@@ -277,10 +495,10 @@ function bind() {
   $('#btn-skip-intro').addEventListener('click', function () {
     unlockAudio();
     sfx.tap();
-    requestFullscreen();
     go('photo');
   });
   $('#btn-walk-skip').addEventListener('click', function () {
+    unlockAudio();
     sfx.tap();
     go('photo');
   });
@@ -313,8 +531,11 @@ function bind() {
     }
   });
   $('#btn-invite-start').addEventListener('click', function () { sfx.tap(); go('slap'); });
-  $('#btn-to-blocks').addEventListener('click', function () { sfx.tap(); go('blocks'); });
+  $('#btn-to-rite').addEventListener('click', function () { sfx.tap(); go('rite'); });
+  $('#btn-rite-next').addEventListener('click', function () { sfx.tap(); go('blocks'); });
   $('#btn-throw').addEventListener('click', function () { scenes.blocks.throwBlocks(); });
+  $('#btn-about').addEventListener('click', showAboutModal);
+  $('#btn-privacy').addEventListener('click', showPrivacyModal);
   $('#btn-again').addEventListener('click', function () {
     if (store.quota <= 0) {
       showQuotaModal();
@@ -324,6 +545,11 @@ function bind() {
     go('photo');
   });
   $('#btn-result-home').addEventListener('click', function () { go('home'); });
+  $('#btn-share').addEventListener('click', function () { onShareResult(); });
+  $('#btn-incense').addEventListener('click', function () { onIncense(); });
+  $('#btn-plaza').addEventListener('click', function () { sfx.tap(); go('plaza'); });
+  $('#btn-plaza-home').addEventListener('click', function () { go('home'); });
+  $('#btn-plaza-post').addEventListener('click', function () { onPlazaPost(); });
   $('#btn-pi-login').addEventListener('click', onPiLogin);
   $('#btn-pi-pay').addEventListener('click', onPiPay);
   $('#btn-result-pay').addEventListener('click', onPiPay);
@@ -427,6 +653,7 @@ async function boot() {
   scenes.intro = createIntroScene(app);
   scenes.invite = createInviteScene(app);
   scenes.slap = createSlapScene(app);
+  scenes.rite = createRiteScene(app);
   scenes.blocks = createBlocksScene(app);
   photo = initPhotoStage(app);
   app.photo = photo;
@@ -436,6 +663,7 @@ async function boot() {
   bind();
 
   if (new URLSearchParams(location.search).has('dev')) $('#btn-dev-reset').hidden = false;
+  captureInviteFromUrl();
 
   await setLang(detectLang());
   onLangChange(function () {
@@ -447,6 +675,7 @@ async function boot() {
     fitTitle();
   });
   refreshPiButton();
+  refreshHome();
   window.addEventListener('resize', fitTitle);
 
   onIncompletePayment(function () {
@@ -462,6 +691,8 @@ async function boot() {
 
   // Debug handle for the console and automated tests.
   app.getPiUser = getPiUser;
+  app.riteSpritesReady = riteSpritesReady;
+  app.inviteSpritesReady = inviteSpritesReady;
   app.piSession = piSession;
   window.dxr = app;
 }
