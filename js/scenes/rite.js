@@ -20,7 +20,7 @@ import {
   drawSmokeSticker,
   drawRiteSpark,
   drawRiteScrap
-} from '../gfx/draw.js?v=68';
+} from '../gfx/draw.js?v=72';
 
 const PHASES = ['tiger', 'beans', 'noble', 'burn'];
 const BEANS_NEEDED = 7;

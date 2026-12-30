@@ -13,7 +13,7 @@ import { store } from '../store.js';
 import { t } from '../i18n.js';
 import { sfx } from '../audio.js';
 import { rand, clamp, lerp, easeInQuad, easeOutCubic, easeOutBack, buzz, buzzSlapImpact } from '../util.js';
-import { roundRect, drawCover, drawSlipper, makeStamp, drawPaperFigure, SERIF } from '../gfx/draw.js?v=68';
+import { roundRect, drawCover, drawSlipper, makeStamp, drawPaperFigure, drawYellowPaper, SERIF } from '../gfx/draw.js?v=72';
 import { slipperSkin } from '../incense.js';
 
 const N = 9;                          // mesh is N x N torn quads
@@ -61,8 +61,12 @@ export function createSlapScene(app) {
     paper.height = P;
     const g = paper.getContext('2d');
 
-    g.fillStyle = '#f3e7cf';
-    g.fillRect(0, 0, P, P);
+    if (store.photo) {
+      g.fillStyle = '#f3e7cf';
+      g.fillRect(0, 0, P, P);
+    } else {
+      drawYellowPaper(g, 0, 0, P, P, { torn: false });
+    }
 
     const m = 18;
     const top = 92;
@@ -71,12 +75,14 @@ export function createSlapScene(app) {
     roundRect(g, m, top, P - m * 2, ph, 10);
     g.clip();
     if (store.photo) drawCover(g, store.photo, m, top, P - m * 2, ph);
-    else drawPaperFigure(g, m, top, P - m * 2, ph);
+    else drawPaperFigure(g, m, top, P - m * 2, ph, { paper: false });
     g.restore();
-    g.strokeStyle = '#c22d27';
-    g.lineWidth = 4;
-    roundRect(g, m, top, P - m * 2, ph, 10);
-    g.stroke();
+    if (store.photo) {
+      g.strokeStyle = '#c22d27';
+      g.lineWidth = 4;
+      roundRect(g, m, top, P - m * 2, ph, 10);
+      g.stroke();
+    }
 
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -88,14 +94,15 @@ export function createSlapScene(app) {
     fitFont(g, store.name || t('paper.noname'), P - 80, 56, '700');
     g.fillText(store.name || t('paper.noname'), P / 2, 664);
 
-    // paper grain
-    for (let i = 0; i < 240; i++) {
-      g.fillStyle = 'rgba(120,90,60,' + (Math.random() * 0.07).toFixed(3) + ')';
-      g.fillRect(Math.random() * P, Math.random() * P, 2 + Math.random() * 10, 1);
+    if (store.photo) {
+      for (let i = 0; i < 240; i++) {
+        g.fillStyle = 'rgba(120,90,60,' + (Math.random() * 0.07).toFixed(3) + ')';
+        g.fillRect(Math.random() * P, Math.random() * P, 2 + Math.random() * 10, 1);
+      }
+      g.strokeStyle = 'rgba(140,40,30,0.5)';
+      g.lineWidth = 6;
+      g.strokeRect(3, 3, P - 6, P - 6);
     }
-    g.strokeStyle = 'rgba(140,40,30,0.5)';
-    g.lineWidth = 6;
-    g.strokeRect(3, 3, P - 6, P - 6);
   }
 
   /* ---------- mesh ---------- */

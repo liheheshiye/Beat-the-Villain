@@ -56,6 +56,7 @@
   "plaza.posted": "已发布",
   "plaza.rate": "今日发帖次数已用完",
   "plaza.fail": "广场暂时不可用",
+  "plaza.guest": "游客模式：不用登录也能发帖、帮打。连不上广场服务时，帖子只留在这台设备。",
   "share.button": "分享结果卡",
   "share.inviteLabel": "邀请码",
   "share.text": "我刚打完小人。邀请码 {code}",

@@ -7,7 +7,7 @@ import { store } from './store.js';
 import { t } from './i18n.js';
 import { ui } from './ui.js';
 import { clamp } from './util.js';
-import { drawPaperFigure } from './gfx/draw.js?v=68';
+import { drawPaperFigure } from './gfx/draw.js?v=72';
 
 /** Big uploads are squeezed down to this many pixels on the long side before anything is drawn on a canvas. */
 const MAX_SOURCE = 1280;
@@ -15,6 +15,7 @@ const MAX_SOURCE = 1280;
 export function initPhotoStage(app) {
   function $(sel) { return document.querySelector(sel); }
   const preview = $('#photo-preview');
+  const frame = $('#photo-frame');
   const g = preview.getContext('2d');
   const empty = $('#photo-empty');
   const zoom = $('#photo-zoom');
@@ -47,9 +48,11 @@ export function initPhotoStage(app) {
     g.fillStyle = '#1b1218';
     g.fillRect(0, 0, PAPER_PX, PAPER_PX);
     if (mode === 'default') {
+      if (frame) frame.classList.add('photo-frame--paper');
       drawPaperFigure(g, 0, 0, PAPER_PX, PAPER_PX);
       return;
     }
+    if (frame) frame.classList.remove('photo-frame--paper');
     if (mode !== 'image' || !img) return;
     clampView();
     const s = size();
@@ -205,6 +208,7 @@ export function initPhotoStage(app) {
       empty.hidden = false;
       next.disabled = true;
       store.photo = null;
+      if (frame) frame.classList.remove('photo-frame--paper');
       render();
     }
   };

@@ -1,6 +1,7 @@
 /**
  * Lightweight plaza + invite registry (Netlify Blobs).
- * Posts are short text only. Writes require a valid Pi access token (/me).
+ * Posts are short text only. Pi login is preferred; guests may post and cheer.
+ * Invite rewards still require a valid Pi access token (/me).
  */
 import { getStore } from "@netlify/blobs";
 
@@ -38,10 +39,18 @@ function cleanText(raw) {
   return text;
 }
 
+function guestUser(accessToken) {
+  const match = String(accessToken || "").match(/^guest:([a-z0-9]{12,24})$/i);
+  if (!match) return null;
+  return { uid: "guest_" + match[1].toLowerCase(), username: "", guest: true };
+}
+
 function maskName(username, uid) {
+  const id = String(uid || "");
+  if (id.indexOf("guest_") === 0) return "游客" + id.slice(-2);
   const u = String(username || "").trim();
   if (u) return u.slice(0, 2) + "***";
-  return "p" + String(uid || "x").slice(-4);
+  return "p" + id.slice(-4);
 }
 
 export default async function handler(req) {
@@ -59,8 +68,13 @@ export default async function handler(req) {
   let input;
   try { input = await req.json(); } catch (e) { return json(400, { ok: false, code: "BAD_JSON" }); }
   const action = input && input.action;
-  const user = await me(input && input.accessToken);
+  const piUser = await me(input && input.accessToken);
+  const user = piUser || guestUser(input && input.accessToken);
   if (!user) return json(401, { ok: false, code: "AUTH" });
+
+  if (action === "register-invite" || action === "claim-invite" || action === "claim-reward") {
+    if (!piUser) return json(401, { ok: false, code: "AUTH" });
+  }
 
   if (action === "register-invite") {
     const code = String(input.code || "").toUpperCase();

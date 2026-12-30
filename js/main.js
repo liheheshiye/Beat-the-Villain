@@ -12,17 +12,17 @@ import { setupCanvas } from './gfx/canvas.js';
 import { createBackground } from './gfx/background.js';
 import { createIntroScene } from './scenes/intro3d.js?v=34';
 import { createInviteScene } from './scenes/invite.js?v=47';
-import { createSlapScene } from './scenes/slap.js?v=34';
+import { createSlapScene } from './scenes/slap.js?v=72';
 import { createRiteScene } from './scenes/rite.js?v=68';
 import { createBlocksScene } from './scenes/blocks.js?v=34';
-import { riteSpritesReady, inviteSpritesReady } from './gfx/draw.js?v=68';
-import { initPhotoStage } from './photo.js?v=34';
+import { riteSpritesReady, inviteSpritesReady } from './gfx/draw.js?v=72';
+import { initPhotoStage } from './photo.js?v=72';
 import { piInit, piLogin, piLogout, piPayment, piIncensePayout, piBackendToken, getPiUser, onIncompletePayment, piSession } from './pi.js';
 import { registerServiceWorker } from './pwa.js';
 import { incenseStatus, claimIncense, markIncensePayoutClaimed } from './incense.js';
 import { captureInviteFromUrl, myInviteCode, pendingRef, clearPendingRef } from './invite.js';
 import { shareResultCard } from './share-card.js';
-import { loadPlaza, postPlaza, cheerPlaza, registerInvite, claimInvite } from './plaza.js';
+import { loadPlaza, postPlaza, cheerPlaza, registerInvite, claimInvite, plazaAccessToken } from './plaza.js?v=69';
 
 function $(sel) { return document.querySelector(sel); }
 
@@ -399,12 +399,7 @@ function renderPlazaPosts(posts) {
     cheer.className = 'btn btn--link btn--inline';
     cheer.textContent = t('plaza.cheer');
     cheer.addEventListener('click', async function () {
-      const token = piBackendToken();
-      if (!token) {
-        ui.toast(t('pi.payNeedLogin'));
-        return;
-      }
-      const data = await cheerPlaza(post.id, token);
+      const data = await cheerPlaza(post.id, plazaAuthToken());
       if (data && data.ok) {
         meta.textContent = (post.name || '…') + ' · ' + t('plaza.cheers', { n: data.cheers != null ? data.cheers : ((post.cheers | 0) + 1) });
         ui.toast(data.already ? t('plaza.cheerAlready') : t('plaza.cheerOk'));
@@ -417,22 +412,28 @@ function renderPlazaPosts(posts) {
   });
 }
 
+function plazaAuthToken() {
+  return plazaAccessToken(piBackendToken());
+}
+
+function refreshPlazaGuestHint() {
+  const el = $('#plaza-guest');
+  if (!el) return;
+  el.hidden = !!piBackendToken();
+}
+
 async function refreshPlaza() {
   ui.setGuide('');
+  refreshPlazaGuestHint();
   const data = await loadPlaza();
   renderPlazaPosts(data.posts || []);
   if (!data.ok) ui.toast(t('plaza.fail'));
 }
 
 async function onPlazaPost() {
-  const token = piBackendToken();
-  if (!token) {
-    ui.toast(t('pi.payNeedLogin'));
-    return;
-  }
   const input = $('#plaza-input');
   const text = input ? input.value : '';
-  const data = await postPlaza(text, token);
+  const data = await postPlaza(text, plazaAuthToken());
   if (data && data.ok) {
     if (input) input.value = '';
     ui.toast(t('plaza.posted'));

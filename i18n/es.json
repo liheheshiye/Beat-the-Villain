@@ -56,6 +56,7 @@
   "plaza.posted": "Publicado",
   "plaza.rate": "Límite diario de posts",
   "plaza.fail": "La plaza no está disponible",
+  "plaza.guest": "Modo invitado: publica y ayuda sin iniciar sesión. Si el servidor no responde, las publicaciones quedan en este dispositivo.",
   "share.button": "Compartir tarjeta",
   "share.inviteLabel": "Invitación",
   "share.text": "Terminé Beat the Villain. Código {code}",

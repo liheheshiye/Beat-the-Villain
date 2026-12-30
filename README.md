@@ -108,7 +108,7 @@ da-xiao-ren/
 ## 隐私
 
 - 图片：只在浏览器里解码、裁剪、绘制，不上传、不存储，关闭页面即消失。登录 Pi 也不会把图片发出去。
-- localStorage 里只有四项：dxr.lang、dxr.name、dxr.quota、dxr.sound。Pi 的 uid、用户名和 accessToken 只留在内存里，刷新即消失，页面不显示 token。
+- localStorage 里有：dxr.lang、dxr.name、dxr.quota、dxr.sound，以及解压广场游客模式的 dxr.plazaGuest / dxr.plazaLocal。Pi 的 uid、用户名和 accessToken 只留在内存里，刷新即消失，页面不显示 token。
 
 ## 免费场次与测试
 

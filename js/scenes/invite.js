@@ -14,7 +14,7 @@ import {
   drawInviteDeity,
   drawInviteCenser,
   drawInviteStick
-} from '../gfx/draw.js?v=68';
+} from '../gfx/draw.js?v=72';
 
 const USE_3D_DEITY = false;
 

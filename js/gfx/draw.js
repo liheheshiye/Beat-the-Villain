@@ -130,55 +130,202 @@ export function makeStamp(L) {
 
 /* ---------- default paper figure ---------- */
 
-/** The stand-in "villain" used when the player does not pick a picture. */
-export function drawPaperFigure(g, x, y, w, h) {
+function paperRand(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function hash2(ix, iy) {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function fade(t) {
+  return t * t * (3 - 2 * t);
+}
+
+function noise2(x, y) {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = fade(x - x0);
+  const fy = fade(y - y0);
+  const a = hash2(x0, y0);
+  const b = hash2(x0 + 1, y0);
+  const c = hash2(x0, y0 + 1);
+  const d = hash2(x0 + 1, y0 + 1);
+  return lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
+}
+
+function paintPaperPixels(iw, ih) {
+  const canvas = document.createElement('canvas');
+  canvas.width = iw;
+  canvas.height = ih;
+  const cg = canvas.getContext('2d');
+  const img = cg.createImageData(iw, ih);
+  const d = img.data;
+  const edgeW = Math.max(10, Math.min(iw, ih) * 0.035);
+  for (let py = 0; py < ih; py++) {
+    for (let px = 0; px < iw; px++) {
+      const nSlow = noise2(px / 22, py / 22);
+      const nMid = noise2(px / 6.2, py / 6.2);
+      const pulp = noise2(px / 2.4, py / 26);
+      const grain = hash2(px, py);
+      let r = 228 + nSlow * 16 - nMid * 20 + (grain - 0.5) * 18 + pulp * 10;
+      let gv = 176 + nSlow * 14 - nMid * 16 + (grain - 0.5) * 12 + pulp * 6;
+      let b = 38 + nSlow * 10 - nMid * 10 + (grain - 0.5) * 8;
+      const edge = Math.min(px, py, iw - 1 - px, ih - 1 - py);
+      if (edge < edgeW) {
+        const k = (1 - edge / edgeW);
+        const fray = hash2(px * 3, py * 3);
+        r -= k * (22 + fray * 18);
+        gv -= k * (18 + fray * 14);
+        b -= k * 8;
+      }
+      const i = (py * iw + px) * 4;
+      d[i] = Math.max(0, Math.min(255, r));
+      d[i + 1] = Math.max(0, Math.min(255, gv));
+      d[i + 2] = Math.max(0, Math.min(255, b));
+      d[i + 3] = 255;
+    }
+  }
+  cg.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/** Aged yellow joss paper: pulp grain, fibers, worn rim. */
+export function drawYellowPaper(g, x, y, w, h, opts) {
+  opts = opts || {};
+  const iw = Math.max(1, Math.round(w));
+  const ih = Math.max(1, Math.round(h));
+  const sheet = paintPaperPixels(iw, ih);
+  const rand = paperRand(0x51f15e);
+
   g.save();
-  g.fillStyle = '#f3e7cf';
-  g.fillRect(x, y, w, h);
-  g.strokeStyle = '#c22d27';
-  g.lineWidth = Math.max(2, w * 0.012);
-  g.strokeRect(x + w * 0.05, y + h * 0.05, w * 0.9, h * 0.9);
+  g.drawImage(sheet, x, y, w, h);
 
-  const cx = x + w / 2;
-  const top = y + h * 0.16;
-  const u = Math.min(w, h) / 100;
-  g.strokeStyle = '#1b1218';
-  g.fillStyle = '#1b1218';
   g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.lineWidth = 5 * u;
-
-  g.beginPath();
-  g.arc(cx, top + 10 * u, 11 * u, 0, Math.PI * 2);
-  g.fill();
-
-  g.beginPath();
-  g.moveTo(cx - 13 * u, top + 26 * u);
-  g.lineTo(cx + 13 * u, top + 26 * u);
-  g.lineTo(cx + 9 * u, top + 58 * u);
-  g.lineTo(cx - 9 * u, top + 58 * u);
-  g.closePath();
-  g.fill();
-
-  g.beginPath();
-  g.moveTo(cx - 12 * u, top + 30 * u);
-  g.lineTo(cx - 30 * u, top + 46 * u);
-  g.moveTo(cx + 12 * u, top + 30 * u);
-  g.lineTo(cx + 30 * u, top + 46 * u);
-  g.moveTo(cx - 6 * u, top + 57 * u);
-  g.lineTo(cx - 12 * u, top + 80 * u);
-  g.moveTo(cx + 6 * u, top + 57 * u);
-  g.lineTo(cx + 12 * u, top + 80 * u);
-  g.stroke();
-
-  g.strokeStyle = '#c22d27';
-  g.lineWidth = 3 * u;
-  for (const s of [-1, 1]) {
+  const fibers = Math.round(90 + Math.min(w, h) * 0.12);
+  for (let i = 0; i < fibers; i++) {
+    const px = x + rand() * w;
+    const py = y + rand() * h;
+    const len = 6 + rand() * Math.min(w, h) * 0.05;
+    const ang = (rand() - 0.5) * 0.7 + (rand() > 0.5 ? 0 : Math.PI / 2);
+    g.strokeStyle = rand() > 0.55 ? 'rgba(120, 72, 14, 0.16)' : 'rgba(255, 230, 140, 0.18)';
+    g.lineWidth = 0.6 + rand() * 1.1;
     g.beginPath();
-    g.moveTo(cx + s * 34 * u, top + 6 * u);
-    g.bezierCurveTo(cx + s * 44 * u, top + 16 * u, cx + s * 26 * u, top + 24 * u, cx + s * 38 * u, top + 34 * u);
+    g.moveTo(px, py);
+    g.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len);
     g.stroke();
   }
+  g.restore();
+}
+
+/**
+ * Default villain paper: yellow joss sheet with an angry stick figure,
+ * hands on hips — the generic 小人紙 used when the player skips a photo.
+ */
+export function drawPaperFigure(g, x, y, w, h, opts) {
+  opts = opts || {};
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+
+  if (opts.paper !== false) drawYellowPaper(g, x, y, w, h);
+
+  const cx = x + w / 2;
+  const cy = y + h * 0.50;
+  const s = Math.min(w, h);
+  const ink = '#2a1a0c';
+  g.strokeStyle = ink;
+  g.fillStyle = ink;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.lineWidth = Math.max(3.2, s * 0.028);
+
+  const headR = s * 0.145;
+  const headY = cy - s * 0.26;
+
+  g.beginPath();
+  g.arc(cx, headY, headR, 0, Math.PI * 2);
+  g.stroke();
+
+  // angry brows
+  g.lineWidth = Math.max(2.6, s * 0.022);
+  g.beginPath();
+  g.moveTo(cx - headR * 0.62, headY - headR * 0.18);
+  g.lineTo(cx - headR * 0.12, headY + headR * 0.10);
+  g.moveTo(cx + headR * 0.62, headY - headR * 0.18);
+  g.lineTo(cx + headR * 0.12, headY + headR * 0.10);
+  g.stroke();
+
+  // slit eyes
+  g.lineWidth = Math.max(2.2, s * 0.018);
+  g.beginPath();
+  g.moveTo(cx - headR * 0.42, headY + headR * 0.08);
+  g.lineTo(cx - headR * 0.16, headY + headR * 0.16);
+  g.moveTo(cx + headR * 0.42, headY + headR * 0.08);
+  g.lineTo(cx + headR * 0.16, headY + headR * 0.16);
+  g.stroke();
+
+  // frown: corners down, middle up
+  g.beginPath();
+  g.moveTo(cx - headR * 0.28, headY + headR * 0.42);
+  g.quadraticCurveTo(cx, headY + headR * 0.22, cx + headR * 0.28, headY + headR * 0.42);
+  g.stroke();
+
+  g.lineWidth = Math.max(3.2, s * 0.028);
+  const neckY = headY + headR;
+  g.beginPath();
+  g.moveTo(cx, neckY);
+  g.lineTo(cx, neckY + s * 0.035);
+  g.stroke();
+  const shoulder = s * 0.17;
+  const hip = s * 0.15;
+  const waistY = cy + s * 0.10;
+
+  // dress body
+  g.beginPath();
+  g.moveTo(cx - s * 0.055, neckY + s * 0.04);
+  g.lineTo(cx + s * 0.055, neckY + s * 0.04);
+  g.lineTo(cx + hip, waistY);
+  g.lineTo(cx - hip, waistY);
+  g.closePath();
+  g.stroke();
+
+  // V collar
+  g.beginPath();
+  g.moveTo(cx - s * 0.05, neckY + s * 0.042);
+  g.lineTo(cx, neckY + s * 0.10);
+  g.lineTo(cx + s * 0.05, neckY + s * 0.042);
+  g.stroke();
+
+  // arms akimbo
+  const armY = neckY + s * 0.10;
+  g.beginPath();
+  g.moveTo(cx - s * 0.07, armY);
+  g.lineTo(cx - shoulder - s * 0.04, armY + s * 0.07);
+  g.lineTo(cx - hip + s * 0.01, waistY - s * 0.01);
+  g.moveTo(cx + s * 0.07, armY);
+  g.lineTo(cx + shoulder + s * 0.04, armY + s * 0.07);
+  g.lineTo(cx + hip - s * 0.01, waistY - s * 0.01);
+  g.stroke();
+
+  // legs + feet
+  const footY = cy + s * 0.34;
+  g.beginPath();
+  g.moveTo(cx - hip * 0.42, waistY);
+  g.lineTo(cx - hip * 0.55, footY);
+  g.lineTo(cx - hip * 0.55 - s * 0.07, footY);
+  g.moveTo(cx + hip * 0.42, waistY);
+  g.lineTo(cx + hip * 0.55, footY);
+  g.lineTo(cx + hip * 0.55 + s * 0.07, footY);
+  g.stroke();
+
   g.restore();
 }
 

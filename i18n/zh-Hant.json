@@ -56,6 +56,7 @@
   "plaza.posted": "已發布",
   "plaza.rate": "今日發文次數已用完",
   "plaza.fail": "廣場暫時無法使用",
+  "plaza.guest": "遊客模式：不用登入也能發文、幫打。連不上廣場服務時，貼文只留在這台裝置。",
   "share.button": "分享結果卡",
   "share.inviteLabel": "邀請碼",
   "share.text": "我剛打完小人。邀請碼 {code}",
